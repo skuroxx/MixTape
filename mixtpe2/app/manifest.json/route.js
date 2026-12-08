@@ -23,6 +23,7 @@ export async function GET(request) {
   const bg = colors[mode] || colors.winter;
 
   const manifest = {
+    id: '/',
     name: 'MixTape',
     short_name: 'MixTape',
     description: 'Zero-storage music streaming player with Material 3 Haze Glass & synced lyrics',
@@ -36,19 +37,19 @@ export async function GET(request) {
     categories: ['music', 'entertainment'],
     icons: [
       {
-        src: `/icons/${mode}/icon-192.png`,
+        src: `/icons/${mode}/icon-192.png?v=210`,
         sizes: '192x192',
         type: 'image/png',
         purpose: 'any',
       },
       {
-        src: `/icons/${mode}/icon-512.png`,
+        src: `/icons/${mode}/icon-512.png?v=210`,
         sizes: '512x512',
         type: 'image/png',
         purpose: 'any',
       },
       {
-        src: `/icons/${mode}/icon-maskable-512.png`,
+        src: `/icons/${mode}/icon-maskable-512.png?v=210`,
         sizes: '512x512',
         type: 'image/png',
         purpose: 'maskable',
@@ -59,7 +60,8 @@ export async function GET(request) {
   return NextResponse.json(manifest, {
     headers: {
       'Content-Type': 'application/manifest+json; charset=utf-8',
-      'Cache-Control': 'no-cache, no-store, must-revalidate',
+      'Cache-Control': 'private, no-cache, no-store, max-age=0, must-revalidate',
+      'Vary': 'Cookie',
     },
   });
 }

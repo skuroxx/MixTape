@@ -38,7 +38,7 @@ const FREQ = ["60 Hz", "230 Hz", "910 Hz", "3.6 kHz", "14 kHz"];
 const SET = [
   { title: "Appearance", rows: [
     { k: "theme", t: "seg", label: "Theme", opts: [["season", "Seasonal (Auto)"], ["winter", "Winter"], ["christmas", "Christmas"], ["haze", "Liquid Haze"], ["pc", "PC Studio"], ["system", "System"], ["amoled", "AMOLED"], ["dark", "Dark"], ["light", "Light"]], note: () => "Seasonal (Auto): Winter frost now, automatically switches to Christmas on Dec 25." },
-    { k: "appIcon", t: "seg", label: "App icon", opts: [["season", "Seasonal (Auto)"], ["winter", "Winter"], ["christmas", "Christmas"], ["classic", "Classic"]], note: () => "Choose your MixTape app & browser icon (follows Winter → Dec 25 Christmas by default)." },
+    { k: "appIcon", t: "seg", label: "App icon", opts: [["season", "Seasonal (Auto)"], ["winter", "Winter"], ["christmas", "Christmas"], ["classic", "Classic"]], note: () => "Changes browser icon immediately. To refresh an already-installed phone Home Screen icon right away, remove and reinstall the app." },
     { k: "bold", t: "tog", label: "Bold text", desc: "Thicker fonts everywhere, including lyrics" },
     { k: "hideNav", t: "tog", label: "Hide navigation tabs" },
     { k: "miniShape", t: "seg", label: "Mini player artwork", opts: [["squircle", "Squircle"], ["circle", "Circle"]] },
@@ -745,13 +745,14 @@ function applyAppIcon() {
   } catch (e) {}
   const base = `/icons/${mode}`;
   document.querySelectorAll('link[rel="icon"], link[rel="apple-touch-icon"]').forEach((l) => {
+    const isApple = l.getAttribute("rel") === "apple-touch-icon";
     const is512 = /512/.test(l.getAttribute("sizes") || "") || /512/.test(l.getAttribute("href") || "");
-    const target = `${base}/icon-${is512 ? "512" : "192"}.png`;
+    const target = isApple ? `${base}/icon-maskable-512.png?v=210` : `${base}/icon-${is512 ? "512" : "192"}.png?v=210`;
     if (l.getAttribute("href") !== target) l.setAttribute("href", target);
   });
   const man = document.querySelector('link[rel="manifest"]');
   if (man) {
-    const target = raw === "season" ? "/manifest.json" : `/manifest.json?icon=${encodeURIComponent(mode)}`;
+    const target = raw === "season" ? "/manifest.json" : `/manifest.json?icon=${encodeURIComponent(mode)}&v=210`;
     if (man.getAttribute("href") !== target) man.setAttribute("href", target);
   }
 }
@@ -2024,6 +2025,7 @@ document.addEventListener("click", (e) => {
   }
   if ((x = g("[data-tog]"))) { const k = x.dataset.tog; setS(k, !S[k]); x.classList.toggle("on", S[k]); if ((k === "lyricStrict" || k === "lyricWord") && meta) loadLyrics(meta); return x.setAttribute("aria-checked", S[k]); }
   if ((x = g("[data-seg]"))) { const k = x.dataset.seg, v = x.dataset.v; setS(k, v); if (k === "lyricSource" && meta) loadLyrics(meta);
+    if (k === "appIcon") toast("App icon updated — reinstall/re-add to Home Screen to refresh a phone icon");
     if (k === "eq" || k === "lyricSource") renderSettings(); else x.parentElement.querySelectorAll("button").forEach((b) => b.classList.toggle("on", b === x)); return; }
   if (g("[data-import]")) return doImport();
   if ((x = g("[data-l]"))) {

@@ -11,11 +11,11 @@ export const metadata = {
   },
   icons: {
     icon: [
-      { url: '/icons/winter/icon-192.png', sizes: '192x192', type: 'image/png' },
-      { url: '/icons/winter/icon-512.png', sizes: '512x512', type: 'image/png' },
+      { url: '/icons/winter/icon-192.png?v=210', sizes: '192x192', type: 'image/png' },
+      { url: '/icons/winter/icon-512.png?v=210', sizes: '512x512', type: 'image/png' },
     ],
     apple: [
-      { url: '/icons/winter/icon-192.png', sizes: '192x192', type: 'image/png' },
+      { url: '/icons/winter/icon-maskable-512.png?v=210', sizes: '512x512', type: 'image/png' },
     ],
   },
 };
@@ -27,7 +27,7 @@ export const viewport = {
   themeColor: '#060c18',
 };
 
-const BOOT_THEME_JS = `(function(){try{var d=document.documentElement,n=new Date(),seas=(n.getMonth()===11&&n.getDate()===25)?'christmas':'winter',s=JSON.parse(localStorage.getItem('sv-settings')||'{}'),t=s.theme||'season',ic=s.appIcon||'season';if(t==='season')t=seas;if(t==='system')t=matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light';if(ic==='season')ic=seas;d.dataset.theme=t;d.dataset.icon=ic;if(s.bold)d.classList.add('bold');if(s.lite)d.classList.add('lite');}catch(e){}})();`;
+const BOOT_THEME_JS = `(function(){try{var d=document.documentElement,n=new Date(),seas=(n.getMonth()===11&&n.getDate()===25)?'christmas':'winter',s=JSON.parse(localStorage.getItem('sv-settings')||'{}'),t=s.theme||'season',rawIc=s.appIcon||'season',ic=rawIc;if(t==='season')t=seas;if(t==='system')t=matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light';if(ic==='season')ic=seas;d.dataset.theme=t;d.dataset.icon=ic;if(s.bold)d.classList.add('bold');if(s.lite)d.classList.add('lite');document.cookie='mixtape-icon='+encodeURIComponent(rawIc)+';path=/;max-age=31536000;SameSite=Lax';if(ic!=='winter'){var base='/icons/'+ic,ls=document.querySelectorAll('link[rel="icon"],link[rel="apple-touch-icon"]');for(var i=0;i<ls.length;i++){var l=ls[i],rel=l.getAttribute('rel')||'';l.setAttribute('href',rel==='apple-touch-icon'?base+'/icon-maskable-512.png?v=210':base+'/icon-'+(/(512)/.test(l.getAttribute('sizes')||'')?'512':'192')+'.png?v=210');}var man=document.querySelector('link[rel="manifest"]');if(man)man.setAttribute('href','/manifest.json?icon='+encodeURIComponent(ic)+'&v=210');}}catch(e){}})();`;
 
 export default function RootLayout({ children }) {
   return (
@@ -35,9 +35,11 @@ export default function RootLayout({ children }) {
       <head>
         <meta name="referrer" content="same-origin" />
         <meta name="mobile-web-app-capable" content="yes" />
-        <script dangerouslySetInnerHTML={{ __html: BOOT_THEME_JS }} />
       </head>
-      <body>{children}</body>
+      <body suppressHydrationWarning>
+        <script dangerouslySetInnerHTML={{ __html: BOOT_THEME_JS }} />
+        {children}
+      </body>
     </html>
   );
 }
