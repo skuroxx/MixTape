@@ -4,9 +4,8 @@ export default function Home() {
   const v = process.env.ASSET_V || 'dev';
   return (
     <>
-      <link rel="stylesheet" href="https://fonts.cdnfonts.com/css/sf-pro-display" />
-      <link rel="stylesheet" href={`/style.css?v=${v}`} />
-      <link rel="stylesheet" href={`/amlyrics.css?v=${v}`} />
+      <link rel="stylesheet" href={`/style.css?v=${v}`} precedence="default" />
+      <link rel="stylesheet" href={`/amlyrics.css?v=${v}`} precedence="default" />
 
       <svg aria-hidden="true" style={{position:'absolute',width:0,height:0,overflow:'hidden'}} dangerouslySetInnerHTML={{__html: `<defs>
   <filter id="refract-lens" x="-15%" y="-15%" width="130%" height="130%" color-interpolation-filters="sRGB">
@@ -57,6 +56,8 @@ export default function Home() {
   <symbol id="i-settings" viewBox="0 0 24 24"><path d="M19.14 12.94c.04-.31.06-.63.06-.94 0-.31-.02-.63-.06-.94l2.03-1.58a.49.49 0 00.12-.61l-1.92-3.32a.49.49 0 00-.59-.22l-2.39.96a7.02 7.02 0 00-1.62-.94l-.36-2.54a.48.48 0 00-.48-.41h-3.84a.48.48 0 00-.48.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96a.49.49 0 00-.59.22L2.74 8.87a.48.48 0 00.12.61l2.03 1.58c-.04.31-.06.63-.06.94s.02.63.06.94l-2.03 1.58a.49.49 0 00-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.48-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32a.49.49 0 00-.12-.61l-2.03-1.58zM12 15.6A3.6 3.6 0 1115.6 12 3.6 3.6 0 0112 15.6z"/></symbol>
   <symbol id="i-expand" viewBox="0 0 24 24"><path d="M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z"/></symbol>
   <symbol id="i-panel" viewBox="0 0 24 24"><path d="M19 3H5a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2V5a2 2 0 00-2-2zm-5 16H5V5h9v14zm5 0h-3V5h3v14z"/></symbol>
+  <symbol id="i-sparkles" viewBox="0 0 24 24"><path d="M12 2l2.09 6.26L20 10l-5.91 1.74L12 18l-2.09-6.26L4 10l5.91-1.74L12 2zm6.5 13l1.05 3.15L22.5 19l-2.95.85L18.5 23l-1.05-3.15L14.5 19l2.95-.85L18.5 15zM5.5 14l.8 2.4L8.7 17l-2.4.6-.8 2.4-.8-2.4L2.3 17l2.4-.6.8-2.4z"/></symbol>
+  <symbol id="i-upload" viewBox="0 0 24 24"><path d="M9 16h6v-6h4l-7-7-7 7h4zm-4 2h14v2H5z"/></symbol>
 </defs>`}} />
 
       <div className="yt-host" id="yt-host" aria-hidden="true"></div>
@@ -76,6 +77,17 @@ export default function Home() {
             <button className="pc-nav-item" data-pcnav="library"><svg className="i"><use href="#i-lib"/></svg><span>Library</span></button>
             <button className="pc-nav-item" data-pcnav="queue"><svg className="i"><use href="#i-queue"/></svg><span>Queue</span></button>
             <button className="pc-nav-item" data-pcnav="settings"><svg className="i"><use href="#i-settings"/></svg><span>Settings</span></button>
+          </div>
+          <div className="pc-quick-actions">
+            <button className="pc-wrapped-pill" id="pc-wrapped-btn" data-wrapped type="button">
+              <svg className="i s"><use href="#i-sparkles"/></svg>
+              <span>2026 Wrapped</span>
+              <em>NEW</em>
+            </button>
+            <button className="pc-add-pill" id="pc-add-song-btn" data-addsong="" type="button">
+              <svg className="i s"><use href="#i-plus"/></svg>
+              <span>Add song / Link / File</span>
+            </button>
           </div>
           <div className="pc-lib-sec">
             <div className="pc-lib-head">
@@ -98,6 +110,7 @@ export default function Home() {
             <kbd className="pc-kbd">Ctrl K</kbd>
           </div>
           <div className="top-actions">
+            <button className="pill sm glass pc-top-add" id="top-add-song-btn" data-addsong="" title="Add song, link, or local file"><svg className="i s"><use href="#i-plus"/></svg><span>Add song</span></button>
             <button className="cbtn glass hidden" id="pwa-install-btn" title="Install MixTape App"><svg className="i "><use href="#i-install"/></svg></button>
             <button className="cbtn glass pc-only-btn" id="pc-panel-btn" title="Toggle Up Next / Lyrics panel"><svg className="i "><use href="#i-panel"/></svg></button>
             <button className="cbtn glass" id="search-btn" title="Search"><svg className="i "><use href="#i-search"/></svg></button>
@@ -121,10 +134,24 @@ export default function Home() {
               <button className="chip" data-q="sleep songs">Sleep</button>
               <button className="chip" data-q="sad songs">Sad</button>
             </nav>
-            <div className="greet"><button className="brandline" id="brand-name" title="Change your name" type="button"><span id="brand-text">MixTape</span><svg className="i "><use href="#i-edit"/></svg></button><h2 id="greet">Good morning</h2><p id="date"></p></div>
+            <div className="greet"><button className="brandline" id="brand-name" title="Change your name" type="button"><span id="brand-text">MixTape</span><svg className="i "><use href="#i-edit"/></svg></button><h2 id="greet">Good morning</h2><p id="date">Your personal music studio</p></div>
+            <div id="wrapped-banner">
+              <div className="wrap-banner" data-wrapped role="button" tabIndex={0}>
+                <div className="wrap-banner-txt">
+                  <div className="wrap-banner-kicker"><svg className="i s"><use href="#i-sparkles"/></svg> 2026 WRAPPED</div>
+                  <h3>Your 2026 in Music is ready</h3>
+                  <p id="wrap-banner-sub">See your top songs, artists, aura &amp; listening personality for 2026</p>
+                </div>
+                <span className="wrap-banner-cta"><svg className="i s"><use href="#i-play"/></svg> Open Wrapped</span>
+              </div>
+            </div>
             <div className="card-sec glass">
               <div className="sec-head"><div><h4>My genres</h4><p>Tap a vibe to start instant radio</p></div></div>
-              <div className="hscroll genres" id="genres"></div>
+              <div className="hscroll genres" id="genres">
+                {["Pop","Rock","Hip Hop","Indie","Electronic","R&B","Metal","Jazz","Classical","Country","K-pop","Punjabi","Bollywood","Lo-fi"].map((g) => (
+                  <button key={g} className="gchip" data-genre={g}>{g}</button>
+                ))}
+              </div>
             </div>
             <div className="tiles" id="tiles"></div>
             <div id="mood-shelf"></div>
@@ -139,6 +166,7 @@ export default function Home() {
             </div>
             <div className="suggest glass hidden" id="suggest"></div>
             <div className="browse" id="browse"></div>
+            <div id="search-top-result"></div>
             <div id="search-albums"></div>
             <div className="rows glass-list" id="results"></div>
           </section>
@@ -154,8 +182,9 @@ export default function Home() {
 
           <section className="view" id="v-queue">
             <div className="q-head"><h2>Queue</h2><p id="q-count">0 songs</p>
-              <div className="qbar"><button className="pill sm glass" id="auto-btn" title="Keep adding similar songs">&infin; Autoplay</button><button className="pill sm glass" id="q-clear">Clear queue</button></div></div>
+              <div className="qbar"><button className="pill pill-acc sm" data-addsong="queue"><svg className="i s"><use href="#i-plus"/></svg>Add song</button><button className="pill sm glass" id="auto-btn" title="Keep adding similar songs">&infin; Autoplay</button><button className="pill sm glass" id="q-clear">Clear queue</button></div></div>
             <div id="queue-body"></div>
+            <div id="queue-recs"></div>
           </section>
 
           <section className="view" id="v-settings"><div id="settings-body"></div></section>
@@ -190,8 +219,14 @@ export default function Home() {
           <div className="pc-panel-body" id="pc-panel-queue">
             <p className="empty">Play a song to see your queue here.</p>
           </div>
-          <div className="pc-panel-body pc-lyrics-scroll hidden" id="pc-panel-lyrics">
-            <p className="empty">Play a song to view animated lyrics here.</p>
+          <div className="pc-panel-lyr-wrap hidden" id="pc-panel-lyr-wrap">
+            <div className="pc-lyr-tools">
+              <button className="l-badge glass" id="pc-l-badge" title="Change lyrics source">LYRICS</button>
+              <span className="l-off glass"><button id="pc-l-minus" title="Lyrics earlier">&minus;</button><em id="pc-l-offv">0.0s</em><button id="pc-l-plus" title="Lyrics later">+</button></span>
+            </div>
+            <div className="pc-panel-body pc-lyrics-scroll" id="pc-panel-lyrics">
+              <p className="empty">Play a song to view animated lyrics here.</p>
+            </div>
           </div>
         </aside>
 
@@ -247,7 +282,18 @@ export default function Home() {
             <button className="cbtn pbtn" id="p-more" title="More"><svg className="i "><use href="#i-more"/></svg></button>
           </div>
         </header>
-        <div className="cf" id="cf" aria-hidden="true"><div className="cf-stage" id="cf-stage"></div></div>
+        <div className="cf" id="cf" aria-hidden="true">
+          <div className="cf-stage" id="cf-stage"></div>
+          <button className="cf-nav prev" id="cf-prev" type="button" title="Previous in queue"><svg className="i"><use href="#i-prev"/></svg></button>
+          <button className="cf-nav next" id="cf-next" type="button" title="Next in queue"><svg className="i"><use href="#i-next"/></svg></button>
+        </div>
+        <div className="p-fs-controls" id="p-fs-controls">
+          <button className="cbtn pbtn sv" id="fs-like" type="button" title="Like"><svg className="i s"><use href="#i-heart"/></svg></button>
+          <button className="cbtn pbtn" id="fs-prev" type="button" title="Previous"><svg className="i s"><use href="#i-prev"/></svg></button>
+          <button className="cbtn pbtn fs-play" id="fs-play" type="button" title="Play / Pause"><svg className="i"><use href="#i-play"/></svg></button>
+          <button className="cbtn pbtn" id="fs-next" type="button" title="Next"><svg className="i s"><use href="#i-next"/></svg></button>
+          <button className="cbtn pbtn" id="fs-queue" type="button" title="Open queue"><svg className="i s"><use href="#i-queue"/></svg></button>
+        </div>
         <div className="p-bottom">
           <div className="p-info">
             <div className="p-text"><div className="p-title-wrap"><h2 id="p-title">Nothing playing</h2></div><div className="p-sub"><p id="p-artist"></p><span className="fmt-tag" id="fmt-tag" hidden></span></div></div>
@@ -299,7 +345,9 @@ export default function Home() {
         </div>
       </section>
 
-      <Script src={`/amlyrics.js?v=${v}`} strategy="beforeInteractive" />
+      <div className="wrap-overlay" id="wrapped-overlay" aria-hidden="true"></div>
+
+      <Script src={`/amlyrics.js?v=${v}`} strategy="afterInteractive" />
       <Script src={`/app.js?v=${v}`} strategy="afterInteractive" />
     </>
   );

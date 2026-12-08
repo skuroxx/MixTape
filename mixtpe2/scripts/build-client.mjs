@@ -15,16 +15,6 @@ for (const f of await readdir(out)) {
 
 const prod = process.env.NODE_ENV === 'production' || process.env.VERCEL === '1' || process.argv.includes('--prod');
 
-let obfuscator = null;
-if (prod) {
-  try {
-    const mod = await import('javascript-obfuscator');
-    obfuscator = mod.default || mod;
-  } catch {
-    console.warn('client build  javascript-obfuscator not installed; falling back to terser-only minification');
-  }
-}
-
 async function js(name, wrap) {
   let code = await readFile(new URL(name, src), 'utf8');
   const origLen = code.length;
@@ -43,34 +33,8 @@ async function js(name, wrap) {
   });
   if (!r.code) throw new Error('terser produced no output for ' + name);
 
-  let finalCode = r.code;
-  if (prod && obfuscator) {
-    // Lightweight obfuscation: encodes strings & renames locals without heavy control-flow flattening (keeps 60fps lyrics/audio smooth)
-    finalCode = obfuscator.obfuscate(finalCode, {
-      compact: true,
-      controlFlowFlattening: false,
-      deadCodeInjection: false,
-      debugProtection: false,
-      disableConsoleOutput: true,
-      identifierNamesGenerator: 'hexadecimal',
-      renameGlobals: false,
-      selfDefending: false,
-      simplify: true,
-      splitStrings: true,
-      splitStringsChunkLength: 10,
-      stringArray: true,
-      stringArrayCallsTransform: true,
-      stringArrayEncoding: ['base64'],
-      stringArrayIndexShift: true,
-      stringArrayRotate: true,
-      stringArrayShuffle: true,
-      stringArrayThreshold: 0.75,
-      target: 'browser',
-    }).getObfuscatedCode();
-  }
-
-  await writeFile(new URL(name, out), finalCode);
-  return [origLen, finalCode.length];
+  await writeFile(new URL(name, out), r.code);
+  return [origLen, r.code.length];
 }
 
 async function css(name) {
