@@ -71,7 +71,7 @@ async function loadSources() { try { SRCS = (await api("/api/lyrics/sources")).s
 const setS = (k, v) => { S[k] = v; store("sv-settings", S); applySettings(); };
 
 /* ---------------- helpers ---------------- */
-let saved = [], playlists = [], lists = {}, homeSecs = [], meta = null, curatedPls = {}, albumMap = {}, virtualPl = null, pwaPrompt = null, pcPanelTab = "queue", pcPanelOpen = false;
+let saved = [], playlists = [], lists = {}, homeSecs = [], meta = null, curatedPls = {}, albumMap = {}, virtualPl = null, pwaPrompt = null, swReg = null, resumeSec = 0, lastSavedPosAt = 0, pcPanelTab = "queue", pcPanelOpen = false;
 let queue = [], hist = [], origList = [], uidc = 0, srcLabel = "Queue";
 let shuffleOn = false, repeatMode = 0, curPl = null, libTab = "liked", extending = false;
 let toastTimer, searchTimer, sgTimer, searchSeq = 0, playSeq = 0, lyrSeq = 0, curVol = 0.85;
@@ -453,10 +453,15 @@ class AudioPlaybackEngine {
     });
   }
 
-  loadAndPlay(url, rate = 1) {
+  loadAndPlay(url, rate = 1, startSec = 0) {
     this.resumeContext();
     this.el.src = url;
     this.el.playbackRate = rate;
+    if (startSec > 1) {
+      this.el.addEventListener("loadedmetadata", () => {
+        if (Number.isFinite(this.el.duration) && startSec < this.el.duration - 1) this.el.currentTime = startSec;
+      }, { once: true });
+    }
     return this.el.play();
   }
 
@@ -618,11 +623,11 @@ class YouTubeIframeEngine {
   setMuted(m) { this._muted = !!m; this._applyVol(); }
   setPlaybackRate(rate) { this._rate = rate; if (this._playing) this._applyRate(); }
 
-  async loadAndPlay(id, rate = 1) {
+  async loadAndPlay(id, rate = 1, startSec = 0) {
     await this.ready();
     this._settle(false, Object.assign(new Error("superseded"), { code: "superseded" }));
     this._rate = rate; this._vid = id; this._endedFor = ""; this._paused = false; this._playing = false; this._live = false; this._metaSent = false;
-    this._t = this._raw = 0; this._at = performance.now();
+    this._t = this._raw = startSec > 1 ? startSec : 0; this._at = performance.now();
     this._applyVol();
     const self = this;
     return new Promise((res, rej) => {
@@ -633,7 +638,7 @@ class YouTubeIframeEngine {
         if (self._pending && self._pending.timer === timer) { self._pending = null; self._paused = true; rej(Object.assign(new Error("tap play to start"), { code: "blocked" })); }
       }, 6000);
       this._pending = { res, rej, timer };
-      this._safe("loadVideoById", id);
+      this._safe("loadVideoById", startSec > 1 ? { videoId: id, startSeconds: Math.floor(startSec) } : id);
     });
   }
   play() { this._paused = false; this._safe("playVideo"); return Promise.resolve(); }
@@ -661,7 +666,7 @@ class PlaybackRouter {
   setVolume(v) { this.stream.setVolume(v); this.yt.setVolume(v); }
   setMuted(m) { this.stream.setMuted(m); this.yt.setMuted(m); }
   setPlaybackRate(r, keepPitch) { this.stream.setPlaybackRate(r, keepPitch); this.yt.setPlaybackRate(r); }
-  loadAndPlay(src, rate) { return this.active.loadAndPlay(src, rate); }
+  loadAndPlay(src, rate, startSec = 0) { return this.active.loadAndPlay(src, rate, startSec); }
   play() { return this.active.play(); }
   pause() { return this.active.pause(); }
   seek(t) { return this.active.seek(t); }
@@ -798,7 +803,8 @@ function renderSettings() {
   $("#acc-dot") && $("#acc-dot").classList.add("hidden");
   const curName = getName() || "MixTape";
   const profileCard = `<div class="card-sec glass set-card" id="set-profile"><h4>Profile</h4><div class="srow"><div><b>Display name</b><span>Shown in your sidebar and home greeting: <strong style="color:var(--text)">${esc(curName)}</strong></span></div><button class="pill sm glass" data-changename>${icon("edit")}Change</button></div></div>`;
-  const pwaCard = pwaPrompt ? `<div class="card-sec glass set-card" id="set-pwa"><h4>App & PWA</h4><div class="srow"><div><b>Install MixTape</b><span>Install as a standalone app for faster launch and better background playback.</span></div><button class="pill pill-acc sm" data-pwainstall>${icon("install")}Install</button></div></div>` : "";
+  const isStandalone = matchMedia("(display-mode: standalone)").matches || !!navigator.standalone;
+  const pwaCard = (pwaPrompt || isStandalone) ? `<div class="card-sec glass set-card" id="set-pwa"><h4>App & PWA</h4><div class="srow"><div><b>${pwaPrompt ? "Install or re-add MixTape" : "Refresh phone Home Screen icon"}</b><span>${pwaPrompt ? "Install MixTape or re-add to your Home Screen with the active seasonal/selected icon." : "Synced with your active icon. Remove old shortcut and re-add to apply a custom icon immediately."}</span></div>${pwaPrompt ? `<button class="pill pill-acc sm" data-pwainstall>${icon("install")}Install / Re-add</button>` : `<button class="pill sm glass" data-readdhelp>${icon("install")}How to update</button>`}</div></div>` : "";
   $("#settings-body").innerHTML = profileCard + pwaCard + SET.map((sec) => `<div class="card-sec glass set-card" id="set-${sec.title.toLowerCase().replace(/[^a-z0-9]+/g, "-")}"><h4>${sec.title}</h4>${sec.rows.map(setRow).join("")}</div>`).join("") +
     `<div class="card-sec glass set-card" id="set-import"><h4>Import & playlists</h4><div class="srow col"><div><b>Import a playlist</b><span>Paste a YouTube Music or Spotify playlist link. It becomes one of your playlists.</span></div><div class="imp"><input id="imp-url" type="text" placeholder="https://open.spotify.com/playlist/…" /><button class="pill pill-acc sm" data-import>Import</button></div></div><div class="srow"><div><b>Your playlists</b><span id="pl-count">${playlists.length} playlist${playlists.length === 1 ? "" : "s"}</span></div><button class="pill sm glass" data-newpl>${icon("plus")}New</button></div></div>`;
   $$("#settings-body input[type=range]").forEach(paintRange);
@@ -1592,12 +1598,12 @@ const qual = () => (S.quality === "auto" ? (navigator.connection && (navigator.c
 const YT_ID = /^[\w-]{11}$/;
 /* Plays through the live YouTube iframe. Returns true when handled (played, waiting for a tap, or superseded),
    false when the caller should fall back to the direct stream (embedding blocked, API unreachable, ...). */
-async function playViaIframe(t, id, my, commit) {
+async function playViaIframe(t, id, my, commit, startSec = 0) {
   try {
     engine.use("youtube"); applyVol();
     if (t.title && t.title !== t.url) commit({ ...t });
     codecStub.textContent = FMT === "opus" ? "Opus" : "AAC";
-    await engine.loadAndPlay(id, +S.speed);
+    await engine.loadAndPlay(id, +S.speed, startSec);
   } catch (err) {
     if (my !== playSeq || err.code === "superseded") return true;
     if (err.code !== "blocked") { toast(`YouTube player: ${err.message}. Streaming directly instead.`); return false; }
@@ -1613,11 +1619,57 @@ async function playViaIframe(t, id, my, commit) {
   setPlayingUI(!engine.paused);
   return true;
 }
-async function streamTrack(t) {
+function saveSession() {
+  try {
+    const q = queue.filter((t) => t && !t.isLocal).slice(0, 40).map(slim);
+    if (!q.length) { localStorage.removeItem("sv-session"); return; }
+    const tNow = Math.max(0, Math.floor(engine.src ? (engine.currentTime || 0) : (resumeSec || 0)));
+    const dNow = Math.max(0, Math.floor((Number.isFinite(engine.duration) && engine.duration) || (queue[0] && queue[0].duration) || 0));
+    store("sv-session", {
+      queue: q,
+      hist: hist.filter((t) => t && !t.isLocal).slice(-20).map(slim),
+      srcLabel,
+      shuffleOn: !!shuffleOn,
+      repeatMode: repeatMode || 0,
+      curVol,
+      time: tNow,
+      dur: dNow,
+    });
+  } catch (e) {}
+}
+function paintTimeUI(t, d) {
+  if (!Number.isFinite(d) || d <= 0) return;
+  const p = Math.max(0, Math.min(100, (t / d) * 100));
+  $$(".seek").forEach((e) => e.style.setProperty("--p", p));
+  if (innerWidth < 960 && $("#mini-prog")) $("#mini-prog").style.width = `${p}%`;
+  const ts = fmt(t), ls = "-" + fmt(Math.max(0, d - t));
+  [$("#current-time"), $("#l-cur"), $("#pc-cur")].filter(Boolean).forEach((e) => (e.textContent = ts));
+  [$("#duration-time"), $("#l-left"), $("#pc-left")].filter(Boolean).forEach((e) => (e.textContent = ls));
+}
+function restoreSession() {
+  const s = store("sv-session");
+  if (!s || !Array.isArray(s.queue) || !s.queue.length || queue.length) return;
+  queue = s.queue.map(withUid);
+  hist = Array.isArray(s.hist) ? s.hist.map(withUid) : [];
+  origList = [...hist, ...queue].map((t) => ({ ...t }));
+  srcLabel = s.srcLabel || "Queue";
+  shuffleOn = !!s.shuffleOn;
+  repeatMode = s.repeatMode || 0;
+  if (typeof s.curVol === "number" && s.curVol >= 0 && s.curVol <= 1) { curVol = s.curVol; applyVol(); syncVolUI(); }
+  $("#shuffle-btn") && $("#shuffle-btn").classList.toggle("on", shuffleOn);
+  $("#repeat-btn") && $("#repeat-btn").classList.toggle("on", repeatMode > 0);
+  resumeSec = Math.max(0, Number(s.time) || 0);
+  renderQueue();
+  setMeta(queue[0]);
+  setPlayingUI(false);
+  if (s.dur > 0) paintTimeUI(resumeSec, s.dur);
+}
+async function streamTrack(t, startSec = 0) {
+  resumeSec = 0;
   const my = ++playSeq, id = vid(t.url);
   trackStartAt = Date.now();
   trackCompleted = false;
-  setMeta({ ...t }); codecStub.textContent = "Loading…";
+  setMeta({ ...t }); codecStub.textContent = "Loading…"; saveSession();
   let committed = false;
   const commit = (full) => { // runs once per track: queue entry, header, history, stats, lyrics
     if (committed) return; committed = true;
@@ -1653,7 +1705,7 @@ async function streamTrack(t) {
     } catch (err) { toast("Couldn't play local file"); }
     return;
   }
-  if (S.engine === "youtube" && YT_ID.test(id) && !ytEngine.failed && (await playViaIframe(t, id, my, commit))) return;
+  if (S.engine === "youtube" && YT_ID.test(id) && !ytEngine.failed && (await playViaIframe(t, id, my, commit, startSec))) return;
   if (my !== playSeq) return;
   engine.use("stream");
   try {
@@ -1670,12 +1722,12 @@ async function streamTrack(t) {
     const isOpus = (m.codec && /opus/i.test(m.codec)) || (m.ext === "opus") || (m.audioUrl && /opus|itag=251|itag=250|itag=249/i.test(m.audioUrl)) || FMT === "opus";
     codecStub.textContent = isOpus ? "Opus" : (m.codec && /aac|mp4a/i.test(m.codec) ? "AAC" : "HQ Audio");
     applyVol();
-    await engine.loadAndPlay(m.audioUrl || `/stream?q=${encodeURIComponent(t.url)}&${qs}`, +S.speed);
+    await engine.loadAndPlay(m.audioUrl || `/stream?q=${encodeURIComponent(t.url)}&${qs}`, +S.speed, startSec);
     if (my !== playSeq) return;
     setPlayingUI(true);
   } catch (err) {
     if (my !== playSeq) return;
-    if (S.engine !== "youtube" && YT_ID.test(id) && !ytEngine.failed && (await playViaIframe(t, id, my, commit))) return;
+    if (S.engine !== "youtube" && YT_ID.test(id) && !ytEngine.failed && (await playViaIframe(t, id, my, commit, startSec))) return;
     toast(`Error: ${err.message}`);
   }
 }
@@ -1703,8 +1755,8 @@ function playList(list, i, label) {
   queue = list.slice(i).map(withUid); srcLabel = label || srcLabel;
   $("#suggest").classList.add("hidden"); startCurrent();
 }
-function addToQueue(t) { if (!queue.length) return playList([t], 0, "Queue"); if (queue.some((q) => vid(q.url) === vid(t.url))) return toast("Already in queue"); queue.push(withUid(t)); renderQueue(); toast("Added to queue"); }
-function playNext(t) { if (!queue.length) return playList([t], 0, "Queue"); queue = queue.filter((q, i) => i === 0 || vid(q.url) !== vid(t.url)); queue.splice(1, 0, withUid(t)); renderQueue(); toast("Playing next"); }
+function addToQueue(t) { if (!queue.length) return playList([t], 0, "Queue"); if (queue.some((q) => vid(q.url) === vid(t.url))) return toast("Already in queue"); queue.push(withUid(t)); renderQueue(); saveSession(); toast("Added to queue"); }
+function playNext(t) { if (!queue.length) return playList([t], 0, "Queue"); queue = queue.filter((q, i) => i === 0 || vid(q.url) !== vid(t.url)); queue.splice(1, 0, withUid(t)); renderQueue(); saveSession(); toast("Playing next"); }
 async function maybeExtend(force) {
   const cur = queue[0];
   if (!cur || !S.autoplay || extending || (!force && queue.length > 3)) return;
@@ -1979,8 +2031,15 @@ document.addEventListener("click", (e) => {
   if (g("[data-pwainstall]") || g("#pwa-install-btn")) {
     if (pwaPrompt) {
       pwaPrompt.prompt();
-      pwaPrompt.userChoice.then(() => { pwaPrompt = null; $("#pwa-install-btn") && $("#pwa-install-btn").classList.add("hidden"); if (curView === "settings") renderSettings(); }).catch(() => {});
+      pwaPrompt.userChoice.then((ch) => {
+        if (ch && ch.outcome === "accepted") store("sv-installed-icon", root.dataset.icon || getSeasonalKey());
+        pwaPrompt = null; $("#pwa-install-btn") && $("#pwa-install-btn").classList.add("hidden"); if (curView === "settings") renderSettings();
+      }).catch(() => {});
     }
+    return;
+  }
+  if (g("[data-readdhelp]")) {
+    openModal(`<h3>Refresh phone Home Screen icon</h3><p style="color:var(--mut);line-height:1.55;margin-bottom:12px">Your browser has already updated to the <b>${esc(root.dataset.icon || "winter")}</b> icon. Android &amp; iOS lock existing Home Screen icons at install time:</p><ol style="padding-left:18px;line-height:1.6;color:var(--text);margin-bottom:14px"><li>Long-press the MixTape icon on your Home Screen and tap <b>Remove / Uninstall</b>.</li><li>Open MixTape in Chrome (Android) or Safari (iPhone) and tap <b>Install app / Add to Home Screen</b>.</li></ol><button class="pill pill-acc" onclick="this.closest('#modal-back').click()">Got it</button>`);
     return;
   }
   if (g("[data-changename]")) return nameModal();
@@ -2025,7 +2084,21 @@ document.addEventListener("click", (e) => {
   }
   if ((x = g("[data-tog]"))) { const k = x.dataset.tog; setS(k, !S[k]); x.classList.toggle("on", S[k]); if ((k === "lyricStrict" || k === "lyricWord") && meta) loadLyrics(meta); return x.setAttribute("aria-checked", S[k]); }
   if ((x = g("[data-seg]"))) { const k = x.dataset.seg, v = x.dataset.v; setS(k, v); if (k === "lyricSource" && meta) loadLyrics(meta);
-    if (k === "appIcon") toast("App icon updated — reinstall/re-add to Home Screen to refresh a phone icon");
+    if (k === "appIcon") {
+      swReg && swReg.update().catch(() => {});
+      const resolvedIc = root.dataset.icon || getSeasonalKey();
+      fetch(`/manifest.json?icon=${encodeURIComponent(resolvedIc)}&v=210&ts=${Date.now()}`, { cache: "no-store" }).catch(() => {});
+      if (pwaPrompt) {
+        pwaPrompt.prompt();
+        pwaPrompt.userChoice.then((ch) => {
+          if (ch && ch.outcome === "accepted") store("sv-installed-icon", resolvedIc);
+          pwaPrompt = null; $("#pwa-install-btn") && $("#pwa-install-btn").classList.add("hidden");
+          if (curView === "settings") renderSettings();
+        }).catch(() => {});
+      } else {
+        toast("App icon synced — remove & re-add shortcut to refresh a phone Home Screen icon");
+      }
+    }
     if (k === "eq" || k === "lyricSource") renderSettings(); else x.parentElement.querySelectorAll("button").forEach((b) => b.classList.toggle("on", b === x)); return; }
   if (g("[data-import]")) return doImport();
   if ((x = g("[data-l]"))) {
@@ -2065,7 +2138,13 @@ async function doImport() {
 }
 
 /* ---------------- player controls + mini gestures ---------------- */
-const toggle = () => { if (!engine.src) return; if (engine.paused) engine.play(); else engine.pause(); };
+const toggle = () => {
+  if (!engine.src) {
+    if (queue[0]) { const s = resumeSec; resumeSec = 0; kaPlay(); streamTrack(queue[0], s); }
+    return;
+  }
+  if (engine.paused) engine.play(); else { engine.pause(); saveSession(); }
+};
 engine.on("play", () => setPlayingUI(true)); engine.on("pause", () => setPlayingUI(false));
 $("#play-pause-btn").onclick = $("#l-play").onclick = toggle;
 $("#mini-play").onclick = (e) => { e.stopPropagation(); toggle(); };
@@ -2097,7 +2176,7 @@ $("#p-like").onclick = () => toggleSave(meta);
 $("#p-more").onclick = () => meta && showMenu(meta, "player");
 $("#queue-btn").onclick = () => { closePlayer(); push("queue"); };
 $("#auto-btn").onclick = () => { setS("autoplay", !S.autoplay); toast(S.autoplay ? "Autoplay on: similar songs keep playing" : "Autoplay off"); if (S.autoplay) maybeExtend(); };
-$("#q-clear").onclick = () => { queue = queue.slice(0, 1); renderQueue(); };
+$("#q-clear").onclick = () => { queue = queue.slice(0, 1); renderQueue(); saveSession(); };
 if ($("#cf-prev")) $("#cf-prev").onclick = (e) => { e.stopPropagation(); cfJump(-1); };
 if ($("#cf-next")) $("#cf-next").onclick = (e) => { e.stopPropagation(); cfJump(1); };
 if ($("#fs-like")) $("#fs-like").onclick = () => toggleSave(meta);
@@ -2139,7 +2218,10 @@ const openPlayer = () => {
   clearTimeout(_pt);
   _pt = setTimeout(() => { if ($("#player").classList.contains("open")) root.classList.add("player-open"); }, 560);
 };
-document.addEventListener("visibilitychange", () => root.classList.toggle("tab-hidden", document.hidden));
+document.addEventListener("visibilitychange", () => {
+  root.classList.toggle("tab-hidden", document.hidden);
+  if (document.hidden) saveSession();
+});
 function closePlayer() {
   clearTimeout(_pt);
   root.classList.remove("player-open");
@@ -2268,6 +2350,8 @@ engine.on("timeupdate", () => {
       e.style.setProperty("--p", p);
     });
     if (!pcMode && _mp) _mp.style.width = `${p}%`;
+    const nowMs = Date.now();
+    if (nowMs - lastSavedPosAt > 2500) { lastSavedPosAt = nowMs; saveSession(); }
   }
   const k = Math.floor(t) + ":" + Math.floor(d);
   if (k !== _lk) {
@@ -3233,7 +3317,7 @@ document.addEventListener("keydown", (e) => {
 });
 
 /* ---------------- init ---------------- */
-applySettings(); renderGenres(); renderQueue();
+applySettings(); renderGenres(); restoreSession(); renderQueue();
 const d0 = new Date(), h0 = d0.getHours();
 $("#greet").textContent = h0 < 5 ? "Good night" : h0 < 12 ? "Good morning" : h0 < 17 ? "Good afternoon" : h0 < 21 ? "Good evening" : "Good night";
 $("#date").textContent = d0.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" });
@@ -3306,15 +3390,27 @@ const warmOnInteract = () => {
   }, { passive: true });
 })();
 if ("serviceWorker" in navigator) {
-  addEventListener("load", () => { navigator.serviceWorker.register("/sw.js").catch(() => {}); });
+  addEventListener("load", () => {
+    navigator.serviceWorker.register("/sw.js").then((reg) => {
+      swReg = reg;
+      reg.update().catch(() => {});
+    }).catch(() => {});
+  });
 }
+addEventListener("pagehide", saveSession);
 addEventListener("beforeinstallprompt", (e) => {
   e.preventDefault();
   pwaPrompt = e;
   $("#pwa-install-btn") && $("#pwa-install-btn").classList.remove("hidden");
+  const curIc = root.dataset.icon || getSeasonalKey();
+  const prevIc = store("sv-installed-icon");
+  if (prevIc && prevIc !== curIc) {
+    toast("New MixTape icon ready — tap Install in Settings to re-add");
+  }
   if (curView === "settings") renderSettings();
 });
 addEventListener("appinstalled", () => {
+  store("sv-installed-icon", root.dataset.icon || getSeasonalKey());
   pwaPrompt = null;
   $("#pwa-install-btn") && $("#pwa-install-btn").classList.add("hidden");
   toast("MixTape installed");

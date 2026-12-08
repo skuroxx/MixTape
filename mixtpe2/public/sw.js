@@ -1,5 +1,5 @@
 // MixTape PWA Service Worker: caches app shell only, never caches audio streams or API responses.
-const CACHE = 'mixtape-shell-v3';
+const CACHE = 'mixtape-shell-v4';
 const SHELL = [
   '/',
   '/icons/winter/icon-192.png?v=210',
@@ -32,6 +32,22 @@ self.addEventListener('fetch', (event) => {
 
   // Never cache API calls, audio streams, or dynamic manifest.json
   if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/stream') || url.pathname === '/manifest.json') return;
+
+  // Icons: network-first so theme/seasonal icon changes never serve stale cached icons
+  if (url.pathname.startsWith('/icons/')) {
+    event.respondWith(
+      fetch(req)
+        .then((res) => {
+          if (res && res.ok) {
+            const copy = res.clone();
+            caches.open(CACHE).then((c) => c.put(req, copy)).catch(() => {});
+          }
+          return res;
+        })
+        .catch(() => caches.match(req))
+    );
+    return;
+  }
 
   // Navigation requests: network-first, fallback to cached shell
   if (req.mode === 'navigate') {
