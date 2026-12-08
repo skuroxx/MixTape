@@ -24,7 +24,7 @@ html.bold body{font-weight:600}html.bold :is(span,p,em){font-weight:600}html.bol
 .glass{background:linear-gradient(135deg,var(--gA),var(--gB) 55%,var(--gC));backdrop-filter:blur(18px) saturate(1.6);-webkit-backdrop-filter:blur(18px) saturate(1.6);border:1px solid var(--line);box-shadow:inset 0 1.5px 0 var(--gHi),inset 0 -1px 0 rgba(255,255,255,.06),inset 1px 0 0 rgba(255,255,255,.1),0 12px 36px var(--gsh)}
 /* YouTube iframe engine: a real, rendered iframe (never display:none / unmounted) kept alive underneath
    every layer. The cover art is what's visible; the iframe keeps playing the audio in the background. */
-.yt-host{position:fixed;left:0;top:0;width:240px;height:240px;z-index:-2;pointer-events:none;overflow:hidden}
+.yt-host{position:fixed;left:0;top:0;width:240px;height:240px;z-index:-2;pointer-events:none;overflow:hidden;opacity:0.001}
 .yt-host iframe{display:block;width:100%;height:100%;border:0}
 .ambient{position:fixed;inset:0;z-index:-1;overflow:hidden;background:var(--bg)}
 .ambient .b{position:absolute;border-radius:50%;filter:blur(56px);backface-visibility:hidden;opacity:min(1,calc(var(--amb) + .45));will-change:transform}
@@ -1795,5 +1795,226 @@ html.lite{transition:none}
 .wrap-scroll-hint{
   font-size:.72rem;font-weight:700;letter-spacing:.06em;opacity:.7;text-align:center;
 }
+
+/* =====================================================================
+   v10: Christmas Default Theme + Winter Theme + Wrapped Icons + UI Polish
+   ===================================================================== */
+
+/* 1. Cover Flow top breathing room & Fullscreen play button contrast fix */
+@media(min-width:960px){
+  html.cf-on .player:not(.fs-mode) .cf{padding:24px 64px 8px;min-height:250px}
+}
+.player.fs-mode .p-fs-controls .cbtn.pbtn.fs-play{
+  width:46px;height:46px;
+  background:var(--acc)!important;color:var(--onacc)!important;border:0!important;
+  box-shadow:0 6px 20px rgba(0,0,0,.38);
+}
+
+/* 2. Wrapped Aura & Chip Icons */
+.wrap-aura-orb{
+  display:grid;place-items:center;position:relative;
+}
+.wrap-aura-orb::after{
+  content:"";position:absolute;inset:12px;border-radius:50%;
+  border:1.5px solid rgba(255,255,255,.32);pointer-events:none;
+}
+.wrap-aura-icon{
+  width:64px;height:64px;color:rgba(255,255,255,.95);
+  filter:drop-shadow(0 6px 18px rgba(0,0,0,.38));
+}
+.wrap-aura-icon .i{width:64px;height:64px}
+.wrap-chip{display:inline-flex;align-items:center;gap:6px}
+.wrap-kicker{display:inline-flex;align-items:center;gap:7px}
+
+/* 3. Brand Logo Festive Ornaments (Christmas hat & Winter snowflake) */
+.pc-logo{position:relative;overflow:visible}
+.pc-logo-hat,.pc-logo-snow{display:none;position:absolute;pointer-events:none}
+[data-icon="christmas"] .pc-logo-hat{
+  display:block;top:-11px;right:-9px;width:24px;height:20px;transform:rotate(12deg);
+  filter:drop-shadow(0 2px 5px rgba(0,0,0,.5));
+}
+[data-icon="winter"] .pc-logo-snow{
+  display:block;top:-6px;right:-6px;width:15px;height:15px;color:#e0f2fe;
+  filter:drop-shadow(0 1px 4px rgba(56,189,248,.6));
+}
+mixtape-aura{display:block;width:210px;height:210px;margin:8px auto 12px}
+
+/* 4. Custom Christmas Theme ([data-theme="christmas"]) */
+[data-theme="christmas"]{
+  --bg:#07120d;
+  --s1:#0c1c15;
+  --s2:#12271d;
+  --s3:#193528;
+  --c1:#b91c1c;
+  --c2:#15803d;
+  --c3:#06110c;
+  --acc:#fbbf24;
+  --acc2:#f87171;
+  --onacc:#1a1004;
+  --cont:rgba(251,191,36,.18);
+  --oncont:#fff9e6;
+  --text:#fbfaf5;
+  --mut:rgba(248,245,235,.72);
+  --line:rgba(251,191,36,.22);
+  --amb:.52;
+  --haze-blur:20px;
+  --haze-sat:1.7;
+  --haze-bg:linear-gradient(135deg,rgba(255,255,255,.10),rgba(22,68,46,.38) 55%,rgba(138,24,36,.22));
+  --haze-bg-strong:linear-gradient(135deg,rgba(14,34,24,.82),rgba(24,14,18,.86));
+  --haze-border:rgba(251,191,36,.24);
+  --haze-hi:rgba(255,244,214,.42);
+  --m3-pill:linear-gradient(135deg,rgba(220,38,38,.36),rgba(251,191,36,.24));
+}
+[data-theme="christmas"] .ambient{
+  background:
+    radial-gradient(60vmax 60vmax at 14% 10%,rgba(220,38,38,.28),transparent 62%),
+    radial-gradient(58vmax 58vmax at 86% 80%,rgba(22,163,74,.26),transparent 62%),
+    radial-gradient(45vmax 45vmax at 52% 45%,rgba(251,191,36,.10),transparent 60%),
+    linear-gradient(145deg,#07120d 0%,#0b1e15 48%,#1b0d12 100%);
+}
+[data-theme="christmas"] .pill-acc,[data-theme="christmas"] .pc-play-btn,[data-theme="christmas"] .seg button.on{
+  background:linear-gradient(135deg,#fbbf24,#f59e0b);
+  color:#1a1004;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.72),0 8px 22px rgba(251,191,36,.28);
+}
+[data-theme="christmas"] .fill,[data-theme="christmas"] .mini-prog{
+  background:linear-gradient(90deg,#ef4444,#fbbf24);
+}
+[data-theme="christmas"] input[type=range]{
+  background:linear-gradient(90deg,#ef4444 0%,#fbbf24 var(--v,50%),rgba(255,255,255,.18) var(--v,50%));
+}
+[data-theme="christmas"] .pc-nav-lens,[data-theme="christmas"] .lens{
+  background:linear-gradient(135deg,rgba(239,68,68,.24),rgba(251,191,36,.16));
+  border:1px solid rgba(251,191,36,.44);
+}
+
+/* 5. Custom Winter Theme ([data-theme="winter"]) */
+[data-theme="winter"]{
+  --bg:#060c18;
+  --s1:#0c1629;
+  --s2:#13213b;
+  --s3:#1c3052;
+  --c1:#38bdf8;
+  --c2:#818cf8;
+  --c3:#060c18;
+  --acc:#bae6fd;
+  --acc2:#67e8f9;
+  --onacc:#061b30;
+  --cont:rgba(125,211,252,.22);
+  --oncont:#f0f9ff;
+  --text:#f2f8ff;
+  --mut:rgba(219,234,254,.72);
+  --line:rgba(186,230,253,.24);
+  --amb:.5;
+  --haze-blur:22px;
+  --haze-sat:1.75;
+  --haze-bg:linear-gradient(135deg,rgba(224,242,254,.14),rgba(56,189,248,.07) 55%,rgba(129,140,248,.08));
+  --haze-bg-strong:linear-gradient(135deg,rgba(12,24,46,.82),rgba(16,32,58,.86));
+  --haze-border:rgba(186,230,253,.32);
+  --haze-hi:rgba(240,249,255,.55);
+  --m3-pill:linear-gradient(135deg,rgba(56,189,248,.30),rgba(129,140,248,.24));
+}
+[data-theme="winter"] .ambient{
+  background:
+    radial-gradient(62vmax 62vmax at 16% 12%,rgba(56,189,248,.26),transparent 62%),
+    radial-gradient(56vmax 56vmax at 86% 80%,rgba(129,140,248,.24),transparent 60%),
+    linear-gradient(145deg,#060c18 0%,#0c1b33 50%,#0a223a 100%);
+}
+[data-theme="winter"] .pill-acc,[data-theme="winter"] .pc-play-btn,[data-theme="winter"] .seg button.on{
+  background:linear-gradient(135deg,#bae6fd,#67e8f9);
+  color:#061b30;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.8),0 8px 22px rgba(56,189,248,.28);
+}
+[data-theme="winter"] .fill,[data-theme="winter"] .mini-prog{
+  background:linear-gradient(90deg,#38bdf8,#e0f2fe);
+}
+[data-theme="winter"] input[type=range]{
+  background:linear-gradient(90deg,#38bdf8 0%,#bae6fd var(--v,50%),rgba(255,255,255,.18) var(--v,50%));
+}
+[data-theme="winter"] .pc-nav-lens,[data-theme="winter"] .lens{
+  background:linear-gradient(135deg,rgba(186,230,253,.24),rgba(56,189,248,.14));
+  border:1px solid rgba(186,230,253,.48);
+}
+
+/* 6. Lightweight CSS Snowfall (GPU-only, inactive until interaction, disabled in lite/reduced) */
+.snow-layer{
+  display:none;position:fixed;inset:0;z-index:0;pointer-events:none;overflow:hidden;
+}
+[data-theme="christmas"] .snow-layer,[data-theme="winter"] .snow-layer{display:block}
+html.lite .snow-layer,html.anim-off .snow-layer,html.anim-reduced .snow-layer{display:none!important}
+.snow-layer i{
+  position:absolute;top:-16px;width:5px;height:5px;border-radius:50%;
+  background:rgba(255,255,255,.65);box-shadow:0 0 8px rgba(255,255,255,.45);
+  will-change:transform;animation:snowFall 14s linear infinite;animation-play-state:paused;
+}
+html.amb-live .snow-layer i{animation-play-state:running}
+.snow-layer i:nth-child(1){left:8%;animation-duration:13s;animation-delay:-2s}
+.snow-layer i:nth-child(2){left:20%;width:4px;height:4px;opacity:.5;animation-duration:17s;animation-delay:-7s}
+.snow-layer i:nth-child(3){left:34%;width:6px;height:6px;animation-duration:12s;animation-delay:-4s}
+.snow-layer i:nth-child(4){left:48%;width:4px;height:4px;opacity:.45;animation-duration:16s;animation-delay:-9s}
+.snow-layer i:nth-child(5){left:62%;animation-duration:14s;animation-delay:-1s}
+.snow-layer i:nth-child(6){left:74%;width:6px;height:6px;opacity:.6;animation-duration:11s;animation-delay:-5s}
+.snow-layer i:nth-child(7){left:86%;width:4px;height:4px;opacity:.5;animation-duration:15s;animation-delay:-8s}
+.snow-layer i:nth-child(8){left:94%;animation-duration:13s;animation-delay:-3s}
+@keyframes snowFall{
+  0%{transform:translate3d(0,-10px,0);opacity:0}
+  10%{opacity:.75}
+  90%{opacity:.65}
+  100%{transform:translate3d(24px,105vh,0);opacity:0}
+}
+
+/* 7. Frozen Frost + Piling Snow Navbar & Mini Player / Dock Redesign (Winter & Christmas) */
+:is([data-theme="winter"],[data-theme="christmas"]) .pc-sidebar.glass,
+:is([data-theme="winter"],[data-theme="christmas"]) .pc-dock.glass,
+:is([data-theme="winter"],[data-theme="christmas"]) .topbar.glass,
+:is([data-theme="winter"],[data-theme="christmas"]) .nav,
+:is([data-theme="winter"],[data-theme="christmas"]) .mini,
+:is([data-theme="winter"],[data-theme="christmas"]) .mini.glass{
+  position:fixed;
+  border-color:rgba(224,242,254,.44)!important;
+  box-shadow:
+    inset 0 2px 0 rgba(255,255,255,.72),
+    inset 0 8px 18px rgba(186,230,253,.14),
+    inset 0 -1px 0 rgba(125,211,252,.18),
+    0 16px 40px rgba(3,10,24,.45)!important;
+}
+:is([data-theme="winter"],[data-theme="christmas"]) .topbar.glass{position:sticky}
+[data-theme="winter"] .pc-sidebar.glass,
+[data-theme="winter"] .pc-dock.glass,
+[data-theme="winter"] .nav,
+[data-theme="winter"] .mini,
+[data-theme="winter"] .mini.glass{
+  background:
+    radial-gradient(120% 70% at 15% 0%,rgba(224,242,254,.22),transparent 58%),
+    radial-gradient(90% 60% at 92% 100%,rgba(56,189,248,.14),transparent 58%),
+    linear-gradient(155deg,rgba(14,30,56,.82),rgba(8,19,38,.90))!important;
+}
+
+/* Organic piling snowdrift + tiny crystal icicles along the top rim of Sidebar, Dock, Nav & Mini Player */
+:is([data-theme="winter"],[data-theme="christmas"]) .pc-sidebar::after,
+:is([data-theme="winter"],[data-theme="christmas"]) .pc-dock::after,
+:is([data-theme="winter"],[data-theme="christmas"]) .mini::after,
+:is([data-theme="winter"],[data-theme="christmas"]) .nav::after{
+  content:"";position:absolute;top:0;left:10px;right:10px;height:14px;pointer-events:none;z-index:4;
+  background-repeat:repeat-x;background-size:180px 14px;background-position:top left;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 14' preserveAspectRatio='none'%3E%3Cpath d='M0 0 H180 V3.5 C166 3.5 162 8.5 151 8.5 C140 8.5 137 4 126 4 C116 4 113 10 102 10 C92 10 88 3.5 76 3.5 C64 3.5 59 9 48 9 C38 9 33 4 22 4 C12 4 8 7.5 0 6 Z' fill='rgba(244,250,255,0.88)'/%3E%3Cpolygon points='28,7 31,7 29.5,13' fill='rgba(205,238,255,0.72)'/%3E%3Cpolygon points='98,8.5 101.5,8.5 99.8,14' fill='rgba(205,238,255,0.78)'/%3E%3Cpolygon points='150,7.5 153,7.5 151.5,12.5' fill='rgba(205,238,255,0.68)'/%3E%3C/svg%3E");
+  filter:drop-shadow(0 2px 4px rgba(125,211,252,.28));
+}
+
+/* Extra winter frost polish on Sidebar & Dock controls */
+[data-theme="winter"] .pc-nav-item.active{
+  color:#f0f9ff;
+  text-shadow:0 0 12px rgba(186,230,253,.45);
+}
+[data-theme="winter"] .pc-wrapped-pill{
+  background:linear-gradient(135deg,rgba(56,189,248,.34),rgba(99,102,241,.36) 55%,rgba(186,230,253,.28));
+  border-color:rgba(224,242,254,.44);
+}
+[data-theme="winter"] .pc-play-btn,
+[data-theme="winter"] .mini .round.acc{
+  box-shadow:0 0 0 3px rgba(186,230,253,.18),0 8px 22px rgba(56,189,248,.38);
+}
+
+
 
 

@@ -58,15 +58,29 @@ export default function Home() {
   <symbol id="i-panel" viewBox="0 0 24 24"><path d="M19 3H5a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2V5a2 2 0 00-2-2zm-5 16H5V5h9v14zm5 0h-3V5h3v14z"/></symbol>
   <symbol id="i-sparkles" viewBox="0 0 24 24"><path d="M12 2l2.09 6.26L20 10l-5.91 1.74L12 18l-2.09-6.26L4 10l5.91-1.74L12 2zm6.5 13l1.05 3.15L22.5 19l-2.95.85L18.5 23l-1.05-3.15L14.5 19l2.95-.85L18.5 15zM5.5 14l.8 2.4L8.7 17l-2.4.6-.8 2.4-.8-2.4L2.3 17l2.4-.6.8-2.4z"/></symbol>
   <symbol id="i-upload" viewBox="0 0 24 24"><path d="M9 16h6v-6h4l-7-7-7 7h4zm-4 2h14v2H5z"/></symbol>
+  <symbol id="i-music" viewBox="0 0 24 24"><path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z"/></symbol>
+  <symbol id="i-snowflake" viewBox="0 0 24 24"><path d="M22 11h-4.17l3.24-3.24-1.41-1.42L15 11h-2V9l4.66-4.66-1.42-1.41L13 6.17V2h-2v4.17L7.76 2.93 6.34 4.34 11 9v2H9L4.34 6.34 2.93 7.76 6.17 11H2v2h4.17l-3.24 3.24 1.41 1.42L9 13h2v2l-4.66 4.66 1.42 1.41L11 17.83V22h2v-4.17l3.24 3.24 1.42-1.41L13 15v-2h2l4.66 4.66 1.41-1.42L17.83 13H22v-2z"/></symbol>
+  <symbol id="i-award" viewBox="0 0 24 24"><path d="M19 5h-2V3H7v2H5c-1.1 0-2 .9-2 2v1c0 2.55 1.92 4.63 4.39 4.94.63 1.5 1.98 2.63 3.61 2.96V19H7v2h10v-2h-4v-3.1c1.63-.33 2.98-1.46 3.61-2.96C19.08 12.63 21 10.55 21 8V7c0-1.1-.9-2-2-2zM5 8V7h2v3.82C5.84 10.4 5 9.3 5 8zm14 0c0 1.3-.84 2.4-2 2.82V7h2v1z"/></symbol>
+  <symbol id="i-flame" viewBox="0 0 24 24"><path d="M13.5.67s.74 2.65.74 4.8c0 2.06-1.35 3.73-3.41 3.73-2.07 0-3.63-1.67-3.63-3.73l.03-.36C5.21 7.51 4 10.62 4 14c0 4.42 3.58 8 8 8s8-3.58 8-8C20 8.61 17.41 3.8 13.5.67zM11.71 19c-1.78 0-3.22-1.4-3.22-3.14 0-1.62 1.05-2.76 2.81-3.14 1.77-.36 3.6-1.21 4.62-2.58.39 1.29.59 2.65.59 4.04 0 2.65-2.15 4.82-4.8 4.82z"/></symbol>
+  <symbol id="i-headphones" viewBox="0 0 24 24"><path d="M12 1a9 9 0 00-9 9v7c0 1.66 1.34 3 3 3h3v-8H5v-2c0-3.87 3.13-7 7-7s7 3.13 7 7v2h-4v8h3c1.66 0 3-1.34 3-3v-7a9 9 0 00-9-9z"/></symbol>
+  <symbol id="i-crown" viewBox="0 0 24 24"><path d="M5 16L3 5l5.5 5L12 4l3.5 6L21 5l-2 11H5zm14 3c0 .6-.4 1-1 1H6c-.6 0-1-.4-1-1v-1h14v1z"/></symbol>
 </defs>`}} />
 
       <div className="yt-host" id="yt-host" aria-hidden="true"></div>
 
       <div className="ambient" id="ambient"><i className="b b1"></i><i className="b b2"></i><i className="b b3"></i></div>
+      <div className="snow-layer" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
       <div className="app" id="app">
         <aside className="pc-sidebar glass" id="pc-sidebar" aria-label="Desktop navigation">
           <button className="pc-brand" id="pc-brand-btn" type="button" title="Change your name">
-            <div className="pc-logo" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+            <div className="pc-logo" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i>
+              <svg className="pc-logo-hat" viewBox="0 0 32 26" aria-hidden="true">
+                <path d="M5 18 C7 8, 16 3, 25 8 C22 10, 22 14, 24 18 Z" fill="#dc2626"/>
+                <rect x="3" y="16" width="23" height="5" rx="2.5" fill="#fff"/>
+                <circle cx="26" cy="8.5" r="3" fill="#fff"/>
+              </svg>
+              <svg className="i s pc-logo-snow"><use href="#i-snowflake"/></svg>
+            </div>
             <div className="pc-brand-txt"><b id="pc-brand-name">MixTape</b><span>PC STUDIO</span></div>
             <svg className="i s pc-brand-edit"><use href="#i-edit"/></svg>
           </button>

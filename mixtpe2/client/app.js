@@ -16,20 +16,29 @@ const JSON_H = { "Content-Type": "application/json" };
 const store = (k, v) => { try { if (v === undefined) return JSON.parse(localStorage.getItem(k)); localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
 
 /* ---------------- settings ---------------- */
-const DEF = { engine: "youtube", playerStyle: "coverflow", theme: "system", bold: false, hideNav: false, miniShape: "squircle", anim: "full", lite: false, fullArt: true, motionArt: true, blend: true, fluid: true, dynColors: true, quality: "auto", autoplay: true, fade: 0, speed: 1, keepPitch: true, eq: "flat", eqCustom: [0, 0, 0, 0, 0], lyricSource: "auto", lyricStrict: false, lyricWord: true };
+const getSeasonalKey = () => {
+  const now = new Date();
+  return now.getMonth() === 11 && now.getDate() === 25 ? "christmas" : "winter";
+};
+const resolveTheme = (t = S.theme) => {
+  if (t === "season") return getSeasonalKey();
+  if (t === "system") return matchMedia("(prefers-color-scheme: dark)").matches ? "amoled" : "light";
+  return t;
+};
+const DEF = { engine: "youtube", playerStyle: "coverflow", theme: "season", appIcon: "season", bold: false, hideNav: false, miniShape: "squircle", anim: "full", lite: false, fullArt: true, motionArt: true, blend: true, fluid: true, dynColors: true, quality: "auto", autoplay: true, fade: 0, speed: 1, keepPitch: true, eq: "flat", eqCustom: [0, 0, 0, 0, 0], lyricSource: "auto", lyricStrict: false, lyricWord: true };
 const _savedSet = store("sv-settings");
 const _isLowEnd = !_savedSet && (
   (navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 4) ||
   (navigator.deviceMemory && navigator.deviceMemory <= 4) ||
   matchMedia("(prefers-reduced-motion: reduce)").matches
 );
-const _isDesktopInit = !_savedSet && matchMedia("(min-width: 1024px) and (pointer: fine)").matches;
-let S = { ...DEF, ...(_isLowEnd ? { lite: true, anim: "reduced" } : {}), ...(_isDesktopInit ? { theme: "haze" } : {}), ...(_savedSet || {}) };
+let S = { ...DEF, ...(_isLowEnd ? { lite: true, anim: "reduced" } : {}), ...(_savedSet || {}) };
 const EQP = { flat: [0, 0, 0, 0, 0], bass: [6, 3, 0, 0, 0], vocal: [-2, 0, 3, 3, 0], acoustic: [3, 1, 0, 2, 3], treble: [0, 0, 0, 3, 6] };
 const FREQ = ["60 Hz", "230 Hz", "910 Hz", "3.6 kHz", "14 kHz"];
 const SET = [
   { title: "Appearance", rows: [
-    { k: "theme", t: "seg", label: "Theme", opts: [["system", "System"], ["haze", "Liquid Haze"], ["pc", "PC Studio"], ["amoled", "AMOLED"], ["dark", "Dark"], ["light", "Light"]] },
+    { k: "theme", t: "seg", label: "Theme", opts: [["season", "Seasonal (Auto)"], ["winter", "Winter"], ["christmas", "Christmas"], ["haze", "Liquid Haze"], ["pc", "PC Studio"], ["system", "System"], ["amoled", "AMOLED"], ["dark", "Dark"], ["light", "Light"]], note: () => "Seasonal (Auto): Winter frost now, automatically switches to Christmas on Dec 25." },
+    { k: "appIcon", t: "seg", label: "App icon", opts: [["season", "Seasonal (Auto)"], ["winter", "Winter"], ["christmas", "Christmas"], ["classic", "Classic"]], note: () => "Choose your MixTape app & browser icon (follows Winter → Dec 25 Christmas by default)." },
     { k: "bold", t: "tog", label: "Bold text", desc: "Thicker fonts everywhere, including lyrics" },
     { k: "hideNav", t: "tog", label: "Hide navigation tabs" },
     { k: "miniShape", t: "seg", label: "Mini player artwork", opts: [["squircle", "Squircle"], ["circle", "Circle"]] },
@@ -201,7 +210,7 @@ const withUid = (t) => ({ ...t, uid: ++uidc });
 const CF = { cards: new Map(), w: 240, range: 3, drag: null, moved: false, wheelAt: 0 };
 function cfLayout() {
   const cf = $("#cf"); if (!cf || !cf.clientWidth) return;
-  CF.w = Math.round(Math.max(120, Math.min(cf.clientWidth * 0.62, cf.clientHeight / 1.3, 440)));
+  CF.w = Math.round(Math.max(120, Math.min(cf.clientWidth * 0.58, cf.clientHeight * 0.68, 380)));
   cf.style.setProperty("--w", CF.w + "px");
 }
 function cfItems() {
@@ -613,13 +622,25 @@ function applyVol() {
 let themeUrl = null; const themeCache = {};
 const hsl = (r, g, b) => { r /= 255; g /= 255; b /= 255; const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, d = mx - mn; let h = 0, s = 0; if (d) { s = d / (1 - Math.abs(2 * l - 1)); h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; h = (h * 60 + 360) % 360; } return [h, s, l]; };
 const THEME_VARS = ["--c1", "--c2", "--c3", "--acc", "--onacc", "--cont", "--oncont"];
-function resetTheme() { THEME_VARS.forEach((v) => root.style.removeProperty(v)); themeUrl = null; }
+function resetTheme() {
+  const pl = $("#player");
+  THEME_VARS.forEach((v) => { root.style.removeProperty(v); if (pl) pl.style.removeProperty(v); });
+  themeUrl = null;
+}
 function applyTheme(h1, s1, h2) {
-  const r = root.style, s = Math.round(Math.min(85, Math.max(35, s1 * 100)));
+  const activeT = resolveTheme();
+  const seasonal = activeT === "christmas" || activeT === "winter";
+  const target = seasonal ? $("#player") : root;
+  if (seasonal) THEME_VARS.forEach((v) => root.style.removeProperty(v));
+  else if ($("#player")) THEME_VARS.forEach((v) => $("#player").style.removeProperty(v));
+  if (!target) return;
+  const r = target.style, s = Math.round(Math.min(85, Math.max(35, s1 * 100)));
   r.setProperty("--c1", `hsl(${h1} ${s}% 44%)`); r.setProperty("--c2", `hsl(${h2} ${Math.max(40, s - 10)}% 36%)`); r.setProperty("--c3", `hsl(${h1} 45% 8%)`);
   r.setProperty("--acc", `hsl(${h1} ${Math.max(55, s)}% 79%)`); r.setProperty("--onacc", `hsl(${h1} 60% 13%)`);
   r.setProperty("--cont", `hsl(${h1} 42% 24%)`); r.setProperty("--oncont", `hsl(${h1} 100% 93%)`);
-  const m = document.querySelector('meta[name="theme-color"]'); if (m) m.content = `hsl(${h1} 45% 8%)`;
+  if (!seasonal) {
+    const m = document.querySelector('meta[name="theme-color"]'); if (m) m.content = `hsl(${h1} 45% 8%)`;
+  }
 }
 async function themeFrom(url) {
   if (!S.dynColors || !url || url === themeUrl) return;
@@ -643,9 +664,19 @@ async function themeFrom(url) {
 }
 
 /* ---------------- apply settings ---------------- */
+function applyAppIcon() {
+  const raw = S.appIcon || "season";
+  const mode = raw === "season" ? getSeasonalKey() : raw;
+  root.dataset.icon = mode;
+  const base = mode === "classic" ? "/icons/classic" : mode === "winter" ? "/icons/winter" : "/icons";
+  document.querySelectorAll('link[rel="icon"], link[rel="apple-touch-icon"]').forEach((l) => {
+    const is512 = /512/.test(l.getAttribute("sizes") || "") || /512/.test(l.href || "");
+    l.href = `${base}/icon-${is512 ? "512" : "192"}.png`;
+  });
+}
 function applySettings() {
-  const dark = matchMedia("(prefers-color-scheme: dark)").matches;
-  root.dataset.theme = S.theme === "system" ? (dark ? "amoled" : "light") : S.theme;
+  root.dataset.theme = resolveTheme();
+  applyAppIcon();
   const c = root.classList;
   c.toggle("bold", S.bold); c.toggle("hide-nav", S.hideNav); c.toggle("mini-circle", S.miniShape === "circle"); c.toggle("lite", S.lite);
   c.toggle("anim-off", S.anim === "off"); c.toggle("anim-reduced", S.anim === "reduced" || S.lite);
@@ -2741,6 +2772,48 @@ function animateWrapCount(el, target) {
   requestAnimationFrame(tick);
 }
 
+if (typeof customElements !== "undefined" && !customElements.get("mixtape-aura")) {
+  customElements.define("mixtape-aura", class extends HTMLElement {
+    connectedCallback() {
+      if (this.shadowRoot) return;
+      const c1 = this.getAttribute("c1") || "#a855f7";
+      const c2 = this.getAttribute("c2") || "#ec4899";
+      const rootEl = this.attachShadow({ mode: "open" });
+      rootEl.innerHTML = `<style>
+        :host{display:block;width:210px;height:210px}
+        svg{width:100%;height:100%;overflow:visible}
+        .spin1{transform-origin:110px 110px;animation:sp 18s linear infinite}
+        .spin2{transform-origin:110px 110px;animation:sp 26s linear infinite reverse}
+        .pulse{transform-origin:110px 110px;animation:pl 3.6s ease-in-out infinite alternate}
+        @keyframes sp{to{transform:rotate(360deg)}}
+        @keyframes pl{0%{transform:scale(.96)}100%{transform:scale(1.04)}}
+      </style>
+      <svg viewBox="0 0 220 220" aria-hidden="true">
+        <defs>
+          <radialGradient id="auraGrad" cx="35%" cy="30%" r="70%">
+            <stop offset="0%" stop-color="${esc(c1)}"/>
+            <stop offset="65%" stop-color="${esc(c2)}"/>
+            <stop offset="100%" stop-color="#1e1b4b"/>
+          </radialGradient>
+          <filter id="auraGlow" x="-30%" y="-30%" width="160%" height="160%">
+            <feGaussianBlur stdDeviation="10" result="b"/>
+            <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+          </filter>
+        </defs>
+        <circle class="spin1" cx="110" cy="110" r="98" fill="none" stroke="rgba(255,255,255,.28)" stroke-width="1.5" stroke-dasharray="14 10 4 10"/>
+        <circle class="spin2" cx="110" cy="110" r="86" fill="none" stroke="rgba(255,255,255,.4)" stroke-width="1.5" stroke-dasharray="28 14"/>
+        <g class="pulse" filter="url(#auraGlow)">
+          <circle cx="110" cy="110" r="72" fill="url(#auraGrad)"/>
+          <circle cx="110" cy="110" r="64" fill="none" stroke="rgba(255,255,255,.35)" stroke-width="1.2"/>
+        </g>
+        <path d="M110 74a34 34 0 00-34 34v22c0 6.2 5 11.2 11.2 11.2h9.4V112H83.5v-4a26.5 26.5 0 0153 0v4h-13.1v29.2h9.4c6.2 0 11.2-5 11.2-11.2v-22a34 34 0 00-34-34z" fill="rgba(255,255,255,.95)"/>
+        <path d="M174 44l3 8 8 3-8 3-3 8-3-8-8-3 8-3z" fill="#fff" opacity=".9"/>
+        <path d="M42 164l2 5 5 2-5 2-2 5-2-5-5-2 5-2z" fill="#fff" opacity=".8"/>
+      </svg>`;
+    }
+  });
+}
+
 function renderWrappedSlide(animate = true) {
   const ov = $("#wrapped-overlay");
   if (!ov || !wrapState.data) return;
@@ -2762,36 +2835,36 @@ function renderWrappedSlide(animate = true) {
     const collageHtml = collageSongs.length
       ? `<div class="wrap-collage">${collageSongs.map((t) => `<div class="art" style="${art(t)}"></div>`).join("")}</div>`
       : "";
-    slideHtml = `<div class="wrap-kicker">MIXTAPE • 2026 WRAPPED</div>
+    slideHtml = `<div class="wrap-kicker">${icon("sparkles", "s")} MIXTAPE • 2026 WRAPPED</div>
       ${collageHtml}
       <div class="wrap-hero-num" id="wrap-hero-count">${d.totalMin > 0 ? d.totalMin.toLocaleString() : d.totalPlays}</div>
       <h2 class="wrap-title">${d.totalMin > 0 ? "minutes listened in 2026" : "tracks ready to spin"}</h2>
       <p class="wrap-sub">${esc(d.name)}, you played <b>${d.totalPlays}</b> tracks across <b>${d.uniqueArtists}</b> artists${d.activeDays ? ` over <b>${d.activeDays}</b> active days` : ""}.</p>
-      <div class="wrap-chips"><span class="wrap-chip">${pct}</span><span class="wrap-chip">${d.uniqueSongs} Unique Songs</span></div>`;
+      <div class="wrap-chips"><span class="wrap-chip">${icon("award", "s")} ${pct}</span><span class="wrap-chip">${icon("music", "s")} ${d.uniqueSongs} Unique Songs</span></div>`;
   } else if (i === 1) {
     const hrs = y.hours || Array(24).fill(0);
     const maxH = Math.max(1, ...hrs);
     const hourBars = hrs.map((v, hi) => `<i title="${hi}:00" style="height:${Math.max(12, Math.round((v / maxH) * 100))}%"></i>`).join("");
-    slideHtml = `<div class="wrap-kicker">YOUR 2026 SOUND AURA</div>
-      <div class="wrap-aura-orb" style="background:radial-gradient(circle at 30% 30%,${d.auraColors[0]},${d.auraColors[1]})"></div>
+    slideHtml = `<div class="wrap-kicker">${icon("flame", "s")} YOUR 2026 SOUND AURA</div>
+      <mixtape-aura c1="${esc(d.auraColors[0])}" c2="${esc(d.auraColors[1])}"></mixtape-aura>
       <h2 class="wrap-title">${esc(d.topGenres.slice(0, 2).join(" × "))}</h2>
       <p class="wrap-sub">Your peak vibe: <b>${esc(d.peakTimeLabel)}</b></p>
-      <div class="wrap-chips">${d.topGenres.map((g, gi) => `<span class="wrap-chip">#${gi + 1} ${esc(g)}</span>`).join("")}</div>
+      <div class="wrap-chips">${d.topGenres.map((g, gi) => `<span class="wrap-chip">${icon("music", "s")} #${gi + 1} ${esc(g)}</span>`).join("")}</div>
       <div class="wrap-hours" title="Your 24-hour listening rhythm">${hourBars}</div>`;
   } else if (i === 2) {
     const top1 = d.topSongs[0];
-    slideHtml = `<div class="wrap-kicker">YOUR TOP SONGS OF 2026</div>
+    slideHtml = `<div class="wrap-kicker">${icon("music", "s")} YOUR TOP SONGS OF 2026</div>
       ${top1 ? `<div class="wrap-hero-cover" data-wrapsong="0" role="button"><div class="art" style="${art(top1)}"></div><div><b>${esc(top1.title)}</b><span>${esc(first(top1.uploader))} • ${top1.c || 1} plays</span><em>#1 Most Played</em></div></div>` : `<p class="wrap-sub">Play a few songs to unlock your #1 track of 2026!</p>`}
       <div class="wrap-rank">${d.topSongs.map((t, ti) => `<button type="button" class="wrap-rank-row" data-wrapsong="${ti}"><em>${ti + 1}</em><div class="art" style="${art(t)}"></div><div><b>${esc(t.title)}</b><small>${esc(first(t.uploader))} • ${t.c || 1} plays</small></div></button>`).join("")}</div>`;
   } else if (i === 3) {
     const a1 = d.topArtists[0];
-    slideHtml = `<div class="wrap-kicker">YOUR TOP ARTISTS OF 2026</div>
+    slideHtml = `<div class="wrap-kicker">${icon("crown", "s")} YOUR TOP ARTISTS OF 2026</div>
       ${a1 ? `<div class="wrap-hero-cover artist" data-wrapartist="${esc(a1.name)}" role="button"><div class="art" style="${a1.thumbnail ? `background-image:url('${safeUrl(a1.thumbnail)}')` : art({ title: a1.name })}"></div><div><b>${esc(a1.name)}</b><span>${a1.sec ? dur(a1.sec) + " listened" : a1.c + " plays"}</span><em>#1 Artist of 2026</em></div></div>` : `<p class="wrap-sub">Play more artists to reveal your 2026 #1!</p>`}
       <div class="wrap-rank">${d.topArtists.map((a, ai) => `<button type="button" class="wrap-rank-row artist" data-wrapartist="${esc(a.name)}"><em>${ai + 1}</em><div class="art" style="${a.thumbnail ? `background-image:url('${safeUrl(a.thumbnail)}')` : art({ title: a.name })}"></div><div><b>${esc(a.name)}</b><small>${a.sec ? dur(a.sec) : a.c + " plays"}</small></div></button>`).join("")}</div>`;
   } else if (i === 4) {
-    slideHtml = `<div class="wrap-kicker">LISTENING PERSONALITY</div>
+    slideHtml = `<div class="wrap-kicker">${icon("sparkles", "s")} LISTENING PERSONALITY</div>
       <div class="wrap-card-tilt">
-        <div class="wrap-chips" style="margin:0 0 12px"><span class="wrap-chip" style="background:#1ed760;color:#08160d;border:0">${esc(d.personality.badge)}</span></div>
+        <div class="wrap-chips" style="margin:0 0 12px"><span class="wrap-chip" style="background:#1ed760;color:#08160d;border:0">${icon("award", "s")} ${esc(d.personality.badge)}</span></div>
         <h2 class="wrap-title">${esc(d.personality.title)}</h2>
         <p class="wrap-sub">${esc(d.personality.desc)}</p>
         <div class="wrap-sum-grid" style="margin-top:18px">
