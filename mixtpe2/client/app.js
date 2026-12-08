@@ -182,6 +182,19 @@ const vid = (u = "") => {
 };
 const first = (s) => String(s || "").split(/,|&| feat\.?| ft\.?| x /i)[0].trim();
 const safeUrl = (u) => String(u).replace(/['"()\\\s]/g, (c) => encodeURIComponent(c));
+const thumbUrl = (u = "") => {
+  if (!u) return "";
+  if (/googleusercontent\.com|ggpht\.com/i.test(u)) {
+    return /=w\d+-h\d+/.test(u) ? u.replace(/=w\d+-h\d+[^=]*$/, "=w240-h240-l80-rj") : `${u}=w240-h240-l80-rj`;
+  }
+  if (/mzstatic\.com/i.test(u)) {
+    return u.replace(/\/\d+x\d+bb\.(jpg|png|webp)/i, "/240x240bb.$1");
+  }
+  if (/i\.ytimg\.com\/vi\/[^/]+\/(hq|sd|maxres)default\.jpg/i.test(u)) {
+    return u.replace(/\/(hq|sd|maxres)default\.jpg/i, "/mqdefault.jpg");
+  }
+  return u;
+};
 const hqArtUrl = (u = "") => {
   if (!u) return "";
   if (/googleusercontent\.com|ggpht\.com/i.test(u)) {
@@ -192,13 +205,71 @@ const hqArtUrl = (u = "") => {
   }
   return u;
 };
-const poster = (t) => hqArtUrl((t && (artCache[vid(t.url || "")] || t.thumbnail)) || "");
-const art = (t) => {
-  const p = poster(t);
-  if (p) return `background-image:url('${safeUrl(p)}')`;
+const rawArt = (t) => (t && (artCache[vid(t.url || "")] || t.thumbnail)) || "";
+const poster = (t) => hqArtUrl(rawArt(t));
+const thumb = (t) => thumbUrl(rawArt(t));
+const artGrad = (t) => {
   const h = hue(t && (t.title || t.name));
   return `background:linear-gradient(135deg,hsl(${h} 40% 32%),hsl(${(h + 50) % 360} 45% 16%))`;
 };
+const art = (t, hq = false) => {
+  const p = hq ? poster(t) : thumb(t);
+  return p ? `background-image:url('${safeUrl(p)}')` : artGrad(t);
+};
+const artLazy = (t, eager = false) => {
+  const p = thumb(t);
+  if (!p) return `style="${artGrad(t)}"`;
+  return eager ? `style="background-image:url('${safeUrl(p)}')"` : `style="${artGrad(t)}" data-bg="${safeUrl(p)}"`;
+};
+let artVertObs = null;
+function observeArt(container) {
+  if (!container) return;
+  const applyBg = (el) => {
+    const u = el.dataset.bg;
+    if (!u) return;
+    el.style.backgroundImage = `url('${u}')`;
+    delete el.dataset.bg;
+  };
+  if (!("IntersectionObserver" in window)) {
+    container.querySelectorAll(".art[data-bg]").forEach(applyBg);
+    return;
+  }
+  const watchHScroll = (hsEl) => {
+    const lazyInHs = hsEl.querySelectorAll(".art[data-bg]");
+    if (!lazyInHs.length) return;
+    const hObs = new IntersectionObserver((entries) => {
+      entries.forEach((en) => {
+        if (!en.isIntersecting) return;
+        hObs.unobserve(en.target);
+        applyBg(en.target);
+      });
+    }, { root: hsEl, rootMargin: "40px" });
+    lazyInHs.forEach((el) => hObs.observe(el));
+  };
+  if (!artVertObs) {
+    artVertObs = new IntersectionObserver((entries) => {
+      entries.forEach((en) => {
+        if (!en.isIntersecting) return;
+        artVertObs.unobserve(en.target);
+        if (en.target.dataset.lazyhs) {
+          delete en.target.dataset.lazyhs;
+          watchHScroll(en.target);
+        } else {
+          applyBg(en.target);
+        }
+      });
+    }, { rootMargin: "0px" });
+  }
+  container.querySelectorAll(".hscroll").forEach((hsEl) => {
+    if (hsEl.querySelector(".art[data-bg]")) {
+      hsEl.dataset.lazyhs = "1";
+      artVertObs.observe(hsEl);
+    }
+  });
+  container.querySelectorAll(".art[data-bg]").forEach((el) => {
+    if (!el.closest(".hscroll")) artVertObs.observe(el);
+  });
+}
 const icon = (n, c = "") => `<svg class="i ${c}"><use href="#i-${n}"/></svg>`;
 const isSaved = (t) => !!t && saved.some((s) => vid(s.url) === vid(t.url));
 const isCur = (t) => !!meta && !!t && vid(t.url) === vid(meta.url);
@@ -236,7 +307,7 @@ function cfRender() {
       const p0 = cfPose(off + (off > 0 ? 1 : -1), w); el.style.transition = "none"; el.style.transform = p0.tf; el.style.opacity = 0;
       stage.appendChild(el); void el.offsetWidth; el.style.transition = ""; CF.cards.set(k, el);
     }
-    const st = art(t); if (el._st !== st) { el._st = st; el.firstChild.setAttribute("style", st); }
+    const st = art(t, true); if (el._st !== st) { el._st = st; el.firstChild.setAttribute("style", st); }
     const p = cfPose(off, w);
     el.style.transform = p.tf; el.style.opacity = p.op; el.style.filter = `brightness(${p.br})`; el.style.zIndex = p.z;
     el.dataset.off = off; el.classList.toggle("c", off === 0); el.title = t.title || "";
@@ -668,16 +739,37 @@ function applyAppIcon() {
   const raw = S.appIcon || "season";
   const mode = raw === "season" ? getSeasonalKey() : raw;
   root.dataset.icon = mode;
-  const base = mode === "classic" ? "/icons/classic" : mode === "winter" ? "/icons/winter" : "/icons";
+  try {
+    document.cookie = `mixtape-icon=${encodeURIComponent(raw)};path=/;max-age=31536000;SameSite=Lax`;
+    document.cookie = `mixtape-theme=${encodeURIComponent(S.theme || "season")};path=/;max-age=31536000;SameSite=Lax`;
+  } catch (e) {}
+  const base = `/icons/${mode}`;
   document.querySelectorAll('link[rel="icon"], link[rel="apple-touch-icon"]').forEach((l) => {
-    const is512 = /512/.test(l.getAttribute("sizes") || "") || /512/.test(l.href || "");
-    l.href = `${base}/icon-${is512 ? "512" : "192"}.png`;
+    const is512 = /512/.test(l.getAttribute("sizes") || "") || /512/.test(l.getAttribute("href") || "");
+    const target = `${base}/icon-${is512 ? "512" : "192"}.png`;
+    if (l.getAttribute("href") !== target) l.setAttribute("href", target);
   });
+  const man = document.querySelector('link[rel="manifest"]');
+  if (man) {
+    const target = raw === "season" ? "/manifest.json" : `/manifest.json?icon=${encodeURIComponent(mode)}`;
+    if (man.getAttribute("href") !== target) man.setAttribute("href", target);
+  }
 }
 function applySettings() {
   root.dataset.theme = resolveTheme();
   applyAppIcon();
-  const c = root.classList;
+  const c = root.classList, activeT = resolveTheme();
+  const seenThemes = !!store("sv-seen-themes");
+  $("#pc-set-badge") && $("#pc-set-badge").classList.toggle("hidden", seenThemes);
+  $("#acc-dot") && $("#acc-dot").classList.toggle("hidden", seenThemes);
+  const gt = $("#greet-theme-txt");
+  if (gt) {
+    gt.textContent = activeT === "christmas"
+      ? "Christmas Glow · Switch theme & icon in Settings"
+      : activeT === "winter"
+        ? "Winter Frost · Switch theme & icon in Settings"
+        : "Themes & App Icons · Winter, Christmas & Classic in Settings";
+  }
   c.toggle("bold", S.bold); c.toggle("hide-nav", S.hideNav); c.toggle("mini-circle", S.miniShape === "circle"); c.toggle("lite", S.lite);
   c.toggle("anim-off", S.anim === "off"); c.toggle("anim-reduced", S.anim === "reduced" || S.lite);
   c.toggle("cf-on", S.playerStyle === "coverflow"); c.toggle("no-fullart", !S.fullArt); c.toggle("no-motion", !S.motionArt); c.toggle("no-blend", !S.blend); c.toggle("no-fluid", !S.fluid);
@@ -700,11 +792,14 @@ function setRow(r) {
   return "";
 }
 function renderSettings() {
+  store("sv-seen-themes", 1);
+  $("#pc-set-badge") && $("#pc-set-badge").classList.add("hidden");
+  $("#acc-dot") && $("#acc-dot").classList.add("hidden");
   const curName = getName() || "MixTape";
-  const profileCard = `<div class="card-sec glass set-card"><h4>Profile</h4><div class="srow"><div><b>Display name</b><span>Shown in your sidebar and home greeting: <strong style="color:var(--text)">${esc(curName)}</strong></span></div><button class="pill sm glass" data-changename>${icon("edit")}Change</button></div></div>`;
-  const pwaCard = pwaPrompt ? `<div class="card-sec glass set-card"><h4>App & PWA</h4><div class="srow"><div><b>Install MixTape</b><span>Install as a standalone app for faster launch and better background playback.</span></div><button class="pill pill-acc sm" data-pwainstall>${icon("install")}Install</button></div></div>` : "";
-  $("#settings-body").innerHTML = profileCard + pwaCard + SET.map((sec) => `<div class="card-sec glass set-card"><h4>${sec.title}</h4>${sec.rows.map(setRow).join("")}</div>`).join("") +
-    `<div class="card-sec glass set-card"><h4>Import & playlists</h4><div class="srow col"><div><b>Import a playlist</b><span>Paste a YouTube Music or Spotify playlist link. It becomes one of your playlists.</span></div><div class="imp"><input id="imp-url" type="text" placeholder="https://open.spotify.com/playlist/…" /><button class="pill pill-acc sm" data-import>Import</button></div></div><div class="srow"><div><b>Your playlists</b><span id="pl-count">${playlists.length} playlist${playlists.length === 1 ? "" : "s"}</span></div><button class="pill sm glass" data-newpl>${icon("plus")}New</button></div></div>`;
+  const profileCard = `<div class="card-sec glass set-card" id="set-profile"><h4>Profile</h4><div class="srow"><div><b>Display name</b><span>Shown in your sidebar and home greeting: <strong style="color:var(--text)">${esc(curName)}</strong></span></div><button class="pill sm glass" data-changename>${icon("edit")}Change</button></div></div>`;
+  const pwaCard = pwaPrompt ? `<div class="card-sec glass set-card" id="set-pwa"><h4>App & PWA</h4><div class="srow"><div><b>Install MixTape</b><span>Install as a standalone app for faster launch and better background playback.</span></div><button class="pill pill-acc sm" data-pwainstall>${icon("install")}Install</button></div></div>` : "";
+  $("#settings-body").innerHTML = profileCard + pwaCard + SET.map((sec) => `<div class="card-sec glass set-card" id="set-${sec.title.toLowerCase().replace(/[^a-z0-9]+/g, "-")}"><h4>${sec.title}</h4>${sec.rows.map(setRow).join("")}</div>`).join("") +
+    `<div class="card-sec glass set-card" id="set-import"><h4>Import & playlists</h4><div class="srow col"><div><b>Import a playlist</b><span>Paste a YouTube Music or Spotify playlist link. It becomes one of your playlists.</span></div><div class="imp"><input id="imp-url" type="text" placeholder="https://open.spotify.com/playlist/…" /><button class="pill pill-acc sm" data-import>Import</button></div></div><div class="srow"><div><b>Your playlists</b><span id="pl-count">${playlists.length} playlist${playlists.length === 1 ? "" : "s"}</span></div><button class="pill sm glass" data-newpl>${icon("plus")}New</button></div></div>`;
   $$("#settings-body input[type=range]").forEach(paintRange);
 }
 document.addEventListener("input", (e) => {
@@ -911,24 +1006,24 @@ const io = new IntersectionObserver((es) => {
 const popIn = (scope = document) => scope.querySelectorAll(".pop:not(.in)").forEach((el) => io.observe(el));
 
 /* ---------------- renderers ---------------- */
-const row = (t, i, l) => {
+const row = (t, i, l, eager = false) => {
   const artistName = first(t.uploader);
   const artistHtml = artistName ? `<span class="t-artist" data-artist="${esc(artistName)}" title="Open ${esc(artistName)}">${esc(t.uploader || "")}</span>` : "";
-  return `<div class="row pop${isCur(t) ? " active" : ""}" data-l="${l}" data-i="${i}"><div class="art" style="${art(t)}"></div><div class="t" title="${esc(t.title)}"><b>${esc(t.title)}</b><span>${artistHtml}${t.duration ? (artistHtml ? " • " : "") + fmt(t.duration) : ""}</span></div><button class="addq" data-addq data-l="${l}" data-i="${i}" title="Add to playlist">${icon("plus", "s")}</button><button class="sv${isSaved(t) ? " on" : ""}" data-sv data-l="${l}" data-i="${i}" title="Like">${icon("heart")}</button><button class="del" data-more data-l="${l}" data-i="${i}" title="More">${icon("more")}</button></div>`;
+  return `<div class="row pop${isCur(t) ? " active" : ""}" data-l="${l}" data-i="${i}"><div class="art" ${eager ? `style="${art(t)}"` : artLazy(t, false)}></div><div class="t" title="${esc(t.title)}"><b>${esc(t.title)}</b><span>${artistHtml}${t.duration ? (artistHtml ? " • " : "") + fmt(t.duration) : ""}</span></div><button class="addq" data-addq data-l="${l}" data-i="${i}" title="Add to playlist">${icon("plus", "s")}</button><button class="sv${isSaved(t) ? " on" : ""}" data-sv data-l="${l}" data-i="${i}" title="Like">${icon("heart")}</button><button class="del" data-more data-l="${l}" data-i="${i}" title="More">${icon("more")}</button></div>`;
 };
-const card = (t, i, l) => {
+const card = (t, i, l, eager = false) => {
   const artistName = first(t.uploader);
-  return `<div class="pcard pop" data-l="${l}" data-i="${i}"><div class="art" style="${art(t)}"><span class="pc-play"><svg class="i" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></span></div><b title="${esc(t.title)}">${esc(t.title)}</b><span class="${artistName ? "t-artist" : ""}" ${artistName ? `data-artist="${esc(artistName)}"` : ""}>${esc(t.uploader || "")}</span></div>`;
+  return `<div class="pcard pop" data-l="${l}" data-i="${i}"><div class="art" ${artLazy(t, eager)}><span class="pc-play"><svg class="i" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></span></div><b title="${esc(t.title)}">${esc(t.title)}</b><span class="${artistName ? "t-artist" : ""}" ${artistName ? `data-artist="${esc(artistName)}"` : ""}>${esc(t.uploader || "")}</span></div>`;
 };
-const acard = (a) => `<div class="acard pop" data-artist="${esc(a.name)}"><div class="art" style="${art(a)}"></div><b>${esc(a.name)}</b><span>Artist</span></div>`;
-const plcard = (p, attr) => `<div class="pcard plcard pop" ${attr}="${esc(p.id)}"><div class="art" style="${art(p.tracks && p.tracks[0] ? p.tracks[0] : p)}"><span class="pl-badge">${(p.tracks || []).length} songs</span><span class="pc-play"><svg class="i" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></span></div><b title="${esc(p.name)}">${esc(p.name)}</b><span>${esc(p.subtitle || `${(p.tracks || []).length} songs`)}</span></div>`;
+const acard = (a) => `<div class="acard pop" data-artist="${esc(a.name)}"><div class="art" ${artLazy(a, false)}></div><b>${esc(a.name)}</b><span>Artist</span></div>`;
+const plcard = (p, attr) => `<div class="pcard plcard pop" ${attr}="${esc(p.id)}"><div class="art" ${artLazy(p.tracks && p.tracks[0] ? p.tracks[0] : p, false)}><span class="pl-badge">${(p.tracks || []).length} songs</span><span class="pc-play"><svg class="i" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></span></div><b title="${esc(p.name)}">${esc(p.name)}</b><span>${esc(p.subtitle || `${(p.tracks || []).length} songs`)}</span></div>`;
 const albcard = (a) => {
   const key = a.browseId || a.id || ("alb_" + a.title);
   albumMap[key] = a;
   const sub = [a.artist, a.year].filter(Boolean).join(" • ") || a.kind || "Album";
   return `<div class="pcard plcard albcard pop" data-album="${esc(key)}"><div class="art" style="${art(a)}"><span class="pl-badge">${esc(a.kind || "Album")}</span><span class="pc-play"><svg class="i" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></span></div><b title="${esc(a.title)}">${esc(a.title)}</b><span>${esc(sub)}</span></div>`;
 };
-const hs = (arr, k) => `<div class="hscroll">${arr.map((t, i) => card(t, i, k)).join("")}</div>`;
+const hs = (arr, k, eagerN = 0) => `<div class="hscroll">${arr.map((t, i) => card(t, i, k, i < eagerN)).join("")}</div>`;
 const shelf = (title, sub, inner, shuf) => `<div class="card-sec glass"><div class="sec-head"><div><h4>${esc(title)}</h4><p>${esc(sub)}</p></div><div class="sec-tools">${/class="[^"]*\bhscroll\b/.test(inner) ? `<button class="cbtn sm hs" data-hs="-1" style="--r:90deg" title="Scroll left">${icon("down")}</button><button class="cbtn sm hs" data-hs="1" style="--r:-90deg" title="Scroll right">${icon("down")}</button>` : ""}${shuf ? `<button class="cbtn acc" data-shuf="${shuf}" title="Shuffle play">${icon("shuffle")}</button>` : ""}</div></div>${inner}</div>`;
 const getRecent = () => store("sv-recent") || [];
 const GENRES = [["Pop", 330], ["Rock", 12], ["Hip Hop", 38], ["Indie", 150], ["Electronic", 190], ["R&B", 280], ["Metal", 0], ["Jazz", 45], ["Classical", 210], ["Country", 28], ["K-pop", 320], ["Punjabi", 55], ["Bollywood", 8], ["Lo-fi", 200]];
@@ -957,9 +1052,9 @@ function renderHome() {
   const parts = [], all = [], rec = getRecent();
   curatedPls = {};
   renderWrappedBanner();
-  if (rec.length) { lists.recent = rec; parts.push(shelf("Listen again", "From your listening history", hs(rec, "recent"), "recent")); }
+  if (rec.length) { lists.recent = rec; parts.push(shelf("Listen again", "From your listening history", hs(rec, "recent", 2), "recent")); }
   if (playlists.length) {
-    parts.push(shelf("Your playlists", "Jump back into your mixes", `<div class="hscroll">${playlists.map((p) => plcard(p, "data-pl")).join("")}</div>`));
+    parts.push(shelf("Your playlists", "Jump back into your mixes", `<div class="hscroll">${playlists.map((p, idx) => plcard(p, "data-pl", idx)).join("")}</div>`));
   }
   const onRepeat = Object.values(ST.plays || {})
     .filter((t) => t && t.url && !t.isLocal && (t.c || 0) >= 1)
@@ -967,7 +1062,7 @@ function renderHome() {
     .slice(0, 18);
   homeSecs.forEach((s, n) => {
     const k = "h" + n;
-    if (s.kind === "artists") { parts.push(shelf(s.title, s.subtitle, `<div class="hscroll">${s.tracks.map(acard).join("")}</div>`)); return; }
+    if (s.kind === "artists") { parts.push(shelf(s.title, s.subtitle, `<div class="hscroll">${s.tracks.map((a, idx) => acard(a, idx)).join("")}</div>`)); return; }
     if (s.kind === "playlists") {
       const list = s.tracks.slice();
       if (onRepeat.length >= 4 && !list.some((p) => p.id === "mix_on_repeat")) {
@@ -980,15 +1075,17 @@ function renderHome() {
         });
       }
       list.forEach((p) => { curatedPls[p.id] = p; });
-      parts.push(shelf(s.title, s.subtitle, `<div class="hscroll">${list.map((p) => plcard(p, "data-cpl")).join("")}</div>`));
+      parts.push(shelf(s.title, s.subtitle, `<div class="hscroll">${list.map((p, idx) => plcard(p, "data-cpl", idx)).join("")}</div>`));
       return;
     }
     lists[k] = s.tracks; all.push(...s.tracks);
-    parts.push(shelf(s.title, s.subtitle, s.kind === "list" ? `<div class="rows cols hscroll qp">${s.tracks.map((t, i) => row(t, i, k)).join("")}</div>` : hs(s.tracks, k), k));
+    parts.push(shelf(s.title, s.subtitle, s.kind === "list" ? `<div class="rows cols hscroll qp">${s.tracks.map((t, i) => row(t, i, k, n === 0 && i < 4)).join("")}</div>` : hs(s.tracks, k, n === 0 ? 3 : 0), k));
   });
   lists.all = all;
-  $("#home-sections").innerHTML = parts.join("") || `<p class="empty">Couldn't load suggestions. Check your connection and reload.</p>`;
-  renderTiles(); popIn($("#home-sections"));
+  const homeBox = $("#home-sections");
+  homeBox.innerHTML = parts.join("") || `<p class="empty">Couldn't load suggestions. Check your connection and reload.</p>`;
+  observeArt(homeBox);
+  renderTiles(); popIn(homeBox);
 }
 function renderTiles() {
   const src = saved.length ? saved : getRecent();
@@ -1293,8 +1390,12 @@ async function loadHome() {
   try {
     const taste = buildTastePayload();
     const gl = ((navigator.language || "").split("-")[1] || "").slice(0, 2);
-    const body = { h: new Date().getHours(), gl, ...taste };
-    const fresh = (await api("/api/home", { method: "POST", headers: JSON_H, body: JSON.stringify(body) })).sections || [];
+    const h = new Date().getHours();
+    const hasPersonal = taste.seeds.length || taste.artists.length || taste.genres.length || taste.recentIds.length || taste.likedIds.length;
+    const data = hasPersonal
+      ? await api("/api/home", { method: "POST", headers: JSON_H, body: JSON.stringify({ h, gl, ...taste }) })
+      : await api(`/api/home?h=${h}&gl=${encodeURIComponent(gl)}`);
+    const fresh = data.sections || [];
     if (fresh.length) { homeSecs = fresh; store("sv-home", { t: Date.now(), secs: fresh }); } else if (!homeSecs.length) homeSecs = [];
   } catch (e) {
     if (!homeSecs.length) homeSecs = [];
@@ -1462,10 +1563,11 @@ function marquee() {
 function setMeta(m) {
   meta = m;
   const st = art(m), p = poster(m), a1 = first(m.uploader);
+  const hqSt = p ? `background-image:url('${safeUrl(p)}')` : st;
   $("#mini").classList.remove("hidden");
   $("#mini-art").setAttribute("style", st); $("#mini-title").textContent = m.title; $("#mini-artist").textContent = a1;
   if ($("#pc-art")) { $("#pc-art").setAttribute("style", st); $("#pc-title").textContent = m.title; $("#pc-artist").textContent = a1; $("#pc-artist").dataset.artist = a1; }
-  $("#p-poster").setAttribute("style", st); $("#l-bg").setAttribute("style", st); if ($("#p-fluid-bg")) $("#p-fluid-bg").setAttribute("style", st);
+  $("#p-poster").setAttribute("style", hqSt); $("#l-bg").setAttribute("style", hqSt); if ($("#p-fluid-bg")) $("#p-fluid-bg").setAttribute("style", hqSt);
   $("#p-title").textContent = m.title;
   $("#p-artist").textContent = a1;
   if (a1) { $("#p-artist").dataset.artist = a1; $("#p-artist").style.cursor = "pointer"; }
@@ -1882,7 +1984,22 @@ document.addEventListener("click", (e) => {
   }
   if (g("[data-changename]")) return nameModal();
   if (g("[data-newpl]")) return newPlaylistModal();
-  if (g("[data-gosettings]")) return push("settings");
+  if ((x = g("[data-gosettings]"))) {
+    const sec = x.dataset.gosettings;
+    push("settings");
+    if (sec === "appearance") {
+      const card = $("#set-appearance");
+      if (card) {
+        requestAnimationFrame(() => {
+          card.scrollIntoView({ behavior: "smooth", block: "center" });
+          card.classList.remove("set-focus");
+          void card.offsetWidth;
+          card.classList.add("set-focus");
+        });
+      }
+    }
+    return;
+  }
   if (g("[data-libplay]")) return playList(saved, 0, "Liked songs");
   if (g("[data-libshuf]")) { shuffleOn = true; $("#shuffle-btn").classList.add("on"); return playList(saved, Math.floor(Math.random() * saved.length), "Liked songs"); }
   if (g("[data-plplay]")) return playList(lists.pl, 0, "Playlist");
@@ -3139,34 +3256,38 @@ $("#modal").addEventListener("keydown", (e) => { if (e.key === "Enter" && e.targ
 showName();
 
 document.fonts && document.fonts.ready.then(placeLens);
-const warmYT = () => { if (S.engine === "youtube") ytEngine.preload(); };
-document.readyState === "complete" ? warmYT() : addEventListener("load", warmYT);
 requestAnimationFrame(() => { lensLoop(); placePcLens(false); });
 loadSaved().then(loadHome);
 loadPlaylists();
-const deferWork = () => {
+// Perf: keep initial page load free of 3rd-party embeds/fonts/secondary CSS until user actually interacts.
+let assetsWarmed = false;
+const ensureLyricsCss = () => {
+  if (document.getElementById("amlyrics-css")) return;
+  const styleLink = document.querySelector('link[href^="/style.css"]');
+  const ver = styleLink ? (styleLink.href.split("?v=")[1] || "dev") : "dev";
+  const l = document.createElement("link");
+  l.id = "amlyrics-css"; l.rel = "stylesheet"; l.href = `/amlyrics.css?v=${ver}`;
+  document.head.appendChild(l);
+  const isApple = /iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent);
+  if (!isApple && !document.getElementById("sf-font")) {
+    const f = document.createElement("link");
+    f.id = "sf-font"; f.rel = "stylesheet"; f.href = "https://fonts.cdnfonts.com/css/sf-pro-display";
+    document.head.appendChild(f);
+  }
+};
+const warmOnInteract = () => {
+  if (assetsWarmed) return;
+  assetsWarmed = true;
+  root.classList.add("amb-live");
+  ensureLyricsCss();
+  if (S.engine === "youtube") ytEngine.preload();
   loadSources();
   initLyricsEngines();
   fixPosters();
 };
-if ("requestIdleCallback" in window) requestIdleCallback(deferWork, { timeout: 1500 });
-else setTimeout(deferWork, 200);
-// Perf: SF Pro is only used by lyrics. Load it after the page is idle (never render-blocking); Apple devices already have it.
 (() => {
-  const isApple = /iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent);
-  const loadFont = () => {
-    if (isApple || document.getElementById("sf-font")) return;
-    const l = document.createElement("link");
-    l.id = "sf-font"; l.rel = "stylesheet"; l.href = "https://fonts.cdnfonts.com/css/sf-pro-display";
-    document.head.appendChild(l);
-  };
-  const idle = () => ("requestIdleCallback" in window ? requestIdleCallback(loadFont, { timeout: 4000 }) : setTimeout(loadFont, 2500));
-  document.readyState === "complete" ? idle() : addEventListener("load", idle, { once: true });
-})();
-// Perf: ambient blobs animate forever, so keep them still until the user actually interacts (keeps Speed Index from never settling).
-(() => {
-  const evs = ["pointerdown", "pointermove", "keydown", "touchstart", "wheel", "scroll"];
-  const go = () => { root.classList.add("amb-live"); evs.forEach((e) => removeEventListener(e, go)); };
+  const evs = ["pointerdown", "keydown", "touchstart", "wheel", "scroll"];
+  const go = () => { evs.forEach((e) => removeEventListener(e, go)); warmOnInteract(); };
   evs.forEach((e) => addEventListener(e, go, { passive: true }));
 })();
 // Performance: pause ambient blob animations while actively scrolling + RAF-throttled resize

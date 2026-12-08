@@ -12,6 +12,10 @@ import {
 export const runtime = 'nodejs';
 export const maxDuration = 20;
 
+const HOME_CACHE = new Map();
+const HOME_INFLIGHT = new Map();
+const HOME_TTL_MS = 10 * 60_000;
+
 function moment(h) {
   if (h >= 5 && h < 11) return { sub: 'Start your day', title: 'Morning boost', mixName: 'Get Up! Mix', q: 'morning feel good songs' };
   if (h >= 11 && h < 17) return { sub: 'Keep the momentum', title: 'Daytime energy', mixName: 'Energy Mix', q: 'upbeat focus songs' };
@@ -250,10 +254,37 @@ async function buildHomeFeed(params) {
   return shelves;
 }
 
+async function getCachedHomeFeed(params) {
+  const gl = /^[a-z]{2}$/i.test(params?.gl || '') ? params.gl.toUpperCase() : 'US';
+  const hour = Math.min(23, Math.max(0, parseInt(params?.h ?? '12', 10) || 12));
+  const hasUser = cleanIdList(params?.seeds, 1).length || cleanStrList(params?.artists, 1).length ||
+    cleanStrList(params?.genres, 1).length || cleanIdList(params?.recentIds, 1).length ||
+    cleanIdList(params?.likedIds, 1).length;
+  if (hasUser) return buildHomeFeed(params);
+
+  const key = `${gl}:${Math.floor(hour / 4)}`;
+  const now = Date.now();
+  const hit = HOME_CACHE.get(key);
+  if (hit && now - hit.t < HOME_TTL_MS) return hit.shelves;
+  if (HOME_INFLIGHT.has(key)) return HOME_INFLIGHT.get(key);
+
+  const p = buildHomeFeed({ gl, h: hour })
+    .then((shelves) => {
+      if (shelves.length) {
+        if (HOME_CACHE.size > 24) HOME_CACHE.clear();
+        HOME_CACHE.set(key, { t: Date.now(), shelves });
+      }
+      return shelves;
+    })
+    .finally(() => HOME_INFLIGHT.delete(key));
+  HOME_INFLIGHT.set(key, p);
+  return p;
+}
+
 export async function GET(request) {
   const sp = new URL(request.url).searchParams;
   try {
-    const shelves = await buildHomeFeed({
+    const shelves = await getCachedHomeFeed({
       gl: sp.get('gl'),
       h: sp.get('h'),
       seeds: sp.get('seeds'),
@@ -275,7 +306,7 @@ export async function GET(request) {
 export async function POST(request) {
   try {
     const body = await request.json().catch(() => ({}));
-    const shelves = await buildHomeFeed(body || {});
+    const shelves = await getCachedHomeFeed(body || {});
     return NextResponse.json({ sections: shelves });
   } catch {
     return NextResponse.json({ error: 'Failed to load home feed.', sections: [] }, { status: 500 });

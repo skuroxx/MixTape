@@ -4,27 +4,9 @@ export default function Home() {
   const v = process.env.ASSET_V || 'dev';
   return (
     <>
-      <link rel="stylesheet" href={`/style.css?v=${v}`} precedence="default" />
-      <link rel="stylesheet" href={`/amlyrics.css?v=${v}`} precedence="default" />
+      <link rel="stylesheet" href={`/style.css?v=${v}`} />
 
       <svg aria-hidden="true" style={{position:'absolute',width:0,height:0,overflow:'hidden'}} dangerouslySetInnerHTML={{__html: `<defs>
-  <filter id="refract-lens" x="-15%" y="-15%" width="130%" height="130%" color-interpolation-filters="sRGB">
-    <feImage href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cdefs%3E%3CradialGradient id='g' cx='50%25' cy='50%25' r='50%25'%3E%3Cstop offset='0%25' stop-color='rgb(128,128,128)'/%3E%3Cstop offset='58%25' stop-color='rgb(128,128,128)'/%3E%3Cstop offset='82%25' stop-color='rgb(205,78,128)'/%3E%3Cstop offset='100%25' stop-color='rgb(255,20,128)'/%3E%3C/radialGradient%3E%3C/defs%3E%3Crect width='200' height='200' rx='100' fill='url(%23g)'/%3E%3C/svg%3E" result="dispMap" preserveAspectRatio="none"/>
-    <feDisplacementMap in="SourceGraphic" in2="dispMap" scale="22" xChannelSelector="R" yChannelSelector="G" result="warped"/>
-    <feOffset in="warped" dx="-1.2" dy="0" result="rOff"/>
-    <feOffset in="warped" dx="1.2" dy="0" result="bOff"/>
-    <feColorMatrix in="rOff" type="matrix" values="1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0" result="rChan"/>
-    <feColorMatrix in="warped" type="matrix" values="0 0 0 0 0  0 1 0 0 0  0 0 0 0 0  0 0 0 1 0" result="gChan"/>
-    <feColorMatrix in="bOff" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 1 0 0  0 0 0 1 0" result="bChan"/>
-    <feBlend in="rChan" in2="gChan" mode="screen" result="rg"/>
-    <feBlend in="rg" in2="bChan" mode="screen" result="rgb"/>
-    <feGaussianBlur in="rgb" stdDeviation="1.4" result="softRefract"/>
-  </filter>
-  <filter id="refract-pill" x="-10%" y="-10%" width="120%" height="120%" color-interpolation-filters="sRGB">
-    <feImage href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='100' preserveAspectRatio='none'%3E%3Cdefs%3E%3CradialGradient id='p' cx='50%25' cy='50%25' r='50%25'%3E%3Cstop offset='0%25' stop-color='rgb(128,128,128)'/%3E%3Cstop offset='68%25' stop-color='rgb(128,128,128)'/%3E%3Cstop offset='89%25' stop-color='rgb(190,75,128)'/%3E%3Cstop offset='100%25' stop-color='rgb(250,25,128)'/%3E%3C/radialGradient%3E%3C/defs%3E%3Crect width='300' height='100' rx='50' fill='url(%23p)'/%3E%3C/svg%3E" result="pillMap" preserveAspectRatio="none"/>
-    <feDisplacementMap in="SourceGraphic" in2="pillMap" scale="16" xChannelSelector="R" yChannelSelector="G" result="warpedPill"/>
-    <feGaussianBlur in="warpedPill" stdDeviation="5" result="blurredPill"/>
-  </filter>
   <symbol id="i-search" viewBox="0 0 24 24"><path d="M15.5 14h-.79l-.28-.27A6.47 6.47 0 0016 9.5 6.5 6.5 0 109.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></symbol>
   <symbol id="i-person" viewBox="0 0 24 24"><path d="M12 12a4 4 0 100-8 4 4 0 000 8zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/></symbol>
   <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></symbol>
@@ -90,7 +72,7 @@ export default function Home() {
             <button className="pc-nav-item" data-pcnav="stats"><svg className="i"><use href="#i-bars"/></svg><span>Stats</span></button>
             <button className="pc-nav-item" data-pcnav="library"><svg className="i"><use href="#i-lib"/></svg><span>Library</span></button>
             <button className="pc-nav-item" data-pcnav="queue"><svg className="i"><use href="#i-queue"/></svg><span>Queue</span></button>
-            <button className="pc-nav-item" data-pcnav="settings"><svg className="i"><use href="#i-settings"/></svg><span>Settings</span></button>
+            <button className="pc-nav-item" data-pcnav="settings"><svg className="i"><use href="#i-settings"/></svg><span>Settings</span><em className="pc-set-badge" id="pc-set-badge">New</em></button>
           </div>
           <div className="pc-quick-actions">
             <button className="pc-wrapped-pill" id="pc-wrapped-btn" data-wrapped type="button">
@@ -128,7 +110,7 @@ export default function Home() {
             <button className="cbtn glass hidden" id="pwa-install-btn" title="Install MixTape App"><svg className="i "><use href="#i-install"/></svg></button>
             <button className="cbtn glass pc-only-btn" id="pc-panel-btn" title="Toggle Up Next / Lyrics panel"><svg className="i "><use href="#i-panel"/></svg></button>
             <button className="cbtn glass" id="search-btn" title="Search"><svg className="i "><use href="#i-search"/></svg></button>
-            <button className="avatar" id="account-btn" title="Settings"><svg className="i "><use href="#i-person"/></svg></button>
+            <button className="avatar" id="account-btn" title="Settings · New themes & app icons"><svg className="i "><use href="#i-person"/></svg><span className="acc-dot" id="acc-dot" aria-hidden="true"></span></button>
           </div>
         </header>
 
@@ -148,7 +130,7 @@ export default function Home() {
               <button className="chip" data-q="sleep songs">Sleep</button>
               <button className="chip" data-q="sad songs">Sad</button>
             </nav>
-            <div className="greet"><button className="brandline" id="brand-name" title="Change your name" type="button"><span id="brand-text">MixTape</span><svg className="i "><use href="#i-edit"/></svg></button><h2 id="greet">Good morning</h2><p id="date">Your personal music studio</p></div>
+            <div className="greet"><button className="brandline" id="brand-name" title="Change your name" type="button"><span id="brand-text">MixTape</span><svg className="i "><use href="#i-edit"/></svg></button><h2 id="greet">Good morning</h2><p id="date">Your personal music studio</p><button className="greet-theme-pill" id="greet-theme-btn" data-gosettings="appearance" type="button"><svg className="i s"><use href="#i-snowflake"/></svg><span id="greet-theme-txt">Winter Frost · Change theme &amp; icon in Settings</span><svg className="i s"><use href="#i-chev"/></svg></button></div>
             <div id="wrapped-banner">
               <div className="wrap-banner" data-wrapped role="button" tabIndex={0}>
                 <div className="wrap-banner-txt">

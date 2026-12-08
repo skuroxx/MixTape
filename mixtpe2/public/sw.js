@@ -1,10 +1,11 @@
 // MixTape PWA Service Worker: caches app shell only, never caches audio streams or API responses.
-const CACHE = 'mixtape-shell-v1';
+const CACHE = 'mixtape-shell-v2';
 const SHELL = [
   '/',
-  '/manifest.json',
-  '/icons/icon-192.png',
-  '/icons/icon-512.png',
+  '/icons/winter/icon-192.png',
+  '/icons/winter/icon-512.png',
+  '/icons/christmas/icon-192.png',
+  '/icons/christmas/icon-512.png',
 ];
 
 self.addEventListener('install', (event) => {
@@ -29,8 +30,8 @@ self.addEventListener('fetch', (event) => {
   // Never intercept cross-origin requests (YouTube, Cloudflare stream worker, fonts, artwork CDNs)
   if (url.origin !== self.location.origin) return;
 
-  // Never cache API calls or audio streams
-  if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/stream')) return;
+  // Never cache API calls, audio streams, or dynamic manifest.json
+  if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/stream') || url.pathname === '/manifest.json') return;
 
   // Navigation requests: network-first, fallback to cached shell
   if (req.mode === 'navigate') {
