@@ -1,5 +1,5 @@
 // MixTape PWA Service Worker: caches app shell only, never caches audio streams or API responses.
-const CACHE = 'mixtape-shell-v4';
+const CACHE = 'mixtape-shell-v5';
 const SHELL = [
   '/',
   '/icons/winter/icon-192.png?v=210',

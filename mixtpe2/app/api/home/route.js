@@ -1,7 +1,8 @@
 import { NextResponse } from 'next/server';
-import { searchSongs, radio } from '../../../lib/ytm.js';
+import { searchSongs, searchArtists, radio } from '../../../lib/ytm.js';
 import {
   primaryArtist,
+  normalizeKey,
   isTrackDurationOk,
   scoreAndRankTracks,
   discoverRelatedArtists,
@@ -43,9 +44,10 @@ async function buildHomeFeed(params) {
   const primaryGenreQuery = genres[0] ? `${genres[0]} hits songs` : 'chill vibes songs';
   const secondaryGenreQuery = genres[1] ? `${genres[1]} songs` : 'deep focus instrumental lo-fi';
 
-  const [seedRadios, artistSets, trending, mood, fresh, hits, chill, focus] = await Promise.all([
+  const [seedRadios, artistSets, artistProfiles, trending, mood, fresh, hits, chill, focus] = await Promise.all([
     Promise.all(seeds.map((id) => radio(id, { gl, limit: 20 }))),
     Promise.all(favArtists.slice(0, 4).map((a) => searchSongs(a, opt))),
+    Promise.all(favArtists.slice(0, 5).map((a) => searchArtists(a, { limit: 3, gl }))),
     searchSongs('trending songs', opt),
     searchSongs(mo.q, opt),
     searchSongs('new songs this week', opt),
@@ -106,13 +108,17 @@ async function buildHomeFeed(params) {
 
   // 2. Made for You / Curated Mixes (Spotify Daily Mix + Apple Music Mood Mixes + Discovery)
   const curatedPlaylists = [];
+  const usedMixTrackIds = new Set();
+  const usedMixThumbs = new Set();
+  const isSquareArt = (u) => /googleusercontent\.com|ggpht\.com|mzstatic\.com/i.test(u || '');
   const pushPl = (id, name, subtitle, pool, opts = {}) => {
     const tracks = scoreAndRankTracks(pool, {
       seedRadioHits,
-      favArtists,
+      favArtists: opts.favArtists || favArtists,
       likedIds,
       recentIds,
       skippedIds,
+      excludeIds: opts.excludeIds,
       excludeRecent: !!opts.excludeRecent,
       excludeLiked: !!opts.excludeLiked,
       boostDiscovery: !!opts.boostDiscovery,
@@ -120,6 +126,15 @@ async function buildHomeFeed(params) {
       limit: 22,
     });
     if (tracks.length >= 4) {
+      // Ensure every playlist on "Made for you" has a distinct lead cover artwork (prefer square art)
+      let coverIdx = tracks.findIndex((t) => t.thumbnail && !usedMixTrackIds.has(t.id) && !usedMixThumbs.has(t.thumbnail) && isSquareArt(t.thumbnail));
+      if (coverIdx < 0) coverIdx = tracks.findIndex((t) => t.thumbnail && !usedMixTrackIds.has(t.id) && !usedMixThumbs.has(t.thumbnail));
+      if (coverIdx > 0) {
+        const [picked] = tracks.splice(coverIdx, 1);
+        tracks.unshift(picked);
+      }
+      if (tracks[0]?.id) usedMixTrackIds.add(tracks[0].id);
+      if (tracks[0]?.thumbnail) usedMixThumbs.add(tracks[0].thumbnail);
       curatedPlaylists.push({ id, name, subtitle, thumbnail: tracks[0].thumbnail || '', tracks });
     }
   };
@@ -133,16 +148,21 @@ async function buildHomeFeed(params) {
     const mix1Artists = favArtists.slice(0, 3).join(', ');
     pushPl('mix_daily_1', 'Daily Mix 1', mix1Artists ? `${mix1Artists} & more` : 'Based on your recent listens', mix1Pool);
 
-    // Daily Mix 2: Secondary artists + deeper seed radios
+    // Daily Mix 2: Secondary artists + deeper seed radios (diversified lead & cover)
+    const mix1TopIds = new Set((curatedPlaylists[0]?.tracks || []).slice(0, 5).map((t) => t.id));
+    const mix2Fav = favArtists.length > 2 ? [...favArtists.slice(2), ...favArtists.slice(0, 2)] : favArtists.slice().reverse();
     const mix2Pool = [
-      ...seedRadios.slice(1).flatMap((r) => (r || []).slice(1, 14).map((t) => ({ ...t, _baseScore: 2.0 }))),
-      ...artistSets.slice(2).flatMap((a) => (a || []).slice(0, 8).map((t) => ({ ...t, _baseScore: 2.0 }))),
-      ...chill.slice(0, 8).map((t) => ({ ...t, _baseScore: 1.0 })),
+      ...artistSets.slice(2).flatMap((a) => (a || []).slice(0, 10).map((t) => ({ ...t, _baseScore: 2.6 }))),
+      ...seedRadios.slice(1).flatMap((r) => (r || []).slice(2, 16).map((t) => ({ ...t, _baseScore: 1.9 }))),
+      ...chill.slice(0, 10).map((t) => ({ ...t, _baseScore: 1.3 })),
     ];
     const mix2Sub = favArtists.length > 2
       ? `${favArtists.slice(2, 4).join(', ')} & similar`
       : (genres[0] ? `${genres[0]} & fresh cuts` : 'Your second vibe cluster');
-    pushPl('mix_daily_2', 'Daily Mix 2', mix2Sub, mix2Pool);
+    pushPl('mix_daily_2', 'Daily Mix 2', mix2Sub, mix2Pool, {
+      favArtists: mix2Fav,
+      excludeIds: mix1TopIds,
+    });
 
     // Discovery Mix: New tracks from radio neighbors you haven't saved or recently played
     const discoverPool = [
@@ -209,10 +229,27 @@ async function buildHomeFeed(params) {
   add('cards', genres[0] ? `${genres[0]} Vibes` : 'Chill', genres[0] ? 'From your favorite genres' : 'Slow it down', takeShelf(chill, { limit: 14 }));
 
   // 5. Artist shelves: Your Favorite Artists + Similar Artists You Might Like
+  const pickArtistProfileThumb = (name, profiles) => {
+    const k = normalizeKey(name);
+    const exact = (profiles || []).find((p) => normalizeKey(p.name) === k && isSquareArt(p.thumbnail));
+    if (exact) return exact.thumbnail;
+    const anyEq = (profiles || []).find((p) => normalizeKey(p.name) === k && p.thumbnail);
+    if (anyEq) return anyEq.thumbnail;
+    const sq = (profiles || []).find((p) => isSquareArt(p.thumbnail));
+    return sq ? sq.thumbnail : (profiles?.[0]?.thumbnail || '');
+  };
+  const pickBestTrackThumbForArtist = (name, list) => {
+    const k = normalizeKey(name);
+    const match = (list || []).filter((t) => t?.thumbnail && normalizeKey(primaryArtist(t.uploader)) === k);
+    return (match.find((t) => isSquareArt(t.thumbnail)) || match[0] || {}).thumbnail || '';
+  };
+
   const counts = new Map();
   favArtists.forEach((name, idx) => {
-    const thumb = artistSets[idx]?.[0]?.thumbnail || '';
-    if (thumb) counts.set(name.toLowerCase(), { name, thumbnail: thumb, n: 100 - idx });
+    const profileThumb = pickArtistProfileThumb(name, artistProfiles[idx]);
+    const trackThumb = pickBestTrackThumbForArtist(name, artistSets[idx]);
+    const thumb = profileThumb || trackThumb || '';
+    counts.set(name.toLowerCase(), { name, thumbnail: thumb, hasOfficial: !!profileThumb, n: 100 - idx });
   });
   for (const s of shelves) {
     if (s.kind === 'playlists' || s.kind === 'artists') continue;
@@ -221,17 +258,33 @@ async function buildHomeFeed(params) {
       const name = primaryArtist(t.uploader);
       if (!name || /various/i.test(name)) continue;
       const key = name.toLowerCase();
-      const e = counts.get(key) || { name, thumbnail: t.thumbnail, n: 0 };
+      const e = counts.get(key) || { name, thumbnail: isSquareArt(t.thumbnail) ? t.thumbnail : '', hasOfficial: false, n: 0 };
       e.n++;
-      if (!e.thumbnail && t.thumbnail) e.thumbnail = t.thumbnail;
+      if (!e.hasOfficial && !isSquareArt(e.thumbnail) && isSquareArt(t.thumbnail)) e.thumbnail = t.thumbnail;
+      else if (!e.thumbnail && t.thumbnail) e.thumbnail = t.thumbnail;
       counts.set(key, e);
     }
   }
-  const artists = [...counts.values()]
-    .sort((a, b) => b.n - a.n)
-    .slice(0, 14)
-    .map(({ name, thumbnail }) => ({ name, thumbnail }));
 
+  const artistsRaw = [...counts.values()]
+    .sort((a, b) => b.n - a.n)
+    .slice(0, 14);
+  const relatedRaw = discoverRelatedArtists(seedRadios, favArtists, { limit: 12 });
+
+  // Hydrate missing official artist portraits in parallel (cached 12h per artist)
+  const needProfiles = [
+    ...artistsRaw.slice(0, 10).filter((a) => !a.hasOfficial),
+    ...relatedRaw.slice(0, 6),
+  ];
+  if (needProfiles.length) {
+    const extraProfiles = await Promise.all(needProfiles.map((a) => searchArtists(a.name, { limit: 2, gl })));
+    needProfiles.forEach((a, i) => {
+      const pt = pickArtistProfileThumb(a.name, extraProfiles[i]);
+      if (pt) { a.thumbnail = pt; a.hasOfficial = true; }
+    });
+  }
+
+  const artists = artistsRaw.filter((a) => a.thumbnail).map(({ name, thumbnail }) => ({ name, thumbnail }));
   if (artists.length >= 4) {
     shelves.splice(Math.min(2, shelves.length), 0, {
       kind: 'artists',
@@ -241,7 +294,7 @@ async function buildHomeFeed(params) {
     });
   }
 
-  const related = discoverRelatedArtists(seedRadios, favArtists, { limit: 12 });
+  const related = relatedRaw.filter((a) => a.thumbnail).map(({ name, thumbnail }) => ({ name, thumbnail }));
   if (related.length >= 4) {
     shelves.push({
       kind: 'artists',

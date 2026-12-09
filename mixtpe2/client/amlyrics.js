@@ -179,33 +179,67 @@
       this.onSeek = opts.onSeek || null; this.onLineClick = opts.onLineClick || null;
       this.anchor = num(opts.anchor, 0.22); this.offset = 0;
       const reduce = typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
-      this.lite = opts.fx ? opts.fx === "lite" : reduce;
+      this.fx = opts.fx || (reduce ? "off" : "full");
+      this.lite = this.fx !== "full";
       this.items = []; this.snap = true; this.settle = 0; this.cur = -2; this.lastT = -1; this.hold = 0; this.target = 0; this.raf = 0; this.fps = 60; this._ts = 0;
-      container.classList.add("am-root"); container.classList.toggle("am-lite", this.lite);
+      this._clientH = 0; this._scrollY = 0; this._lastSetY = -1; this._layoutDirty = false; this._dRange = [-1, -1];
+      container.classList.add("am-root");
+      container.classList.toggle("am-lite", this.fx === "lite");
+      container.classList.toggle("am-off", this.fx === "off");
       this._click = (e) => this._onClick(e);
       this._key = (e) => { if ((e.key === "Enter" || e.key === " ") && e.target.classList && e.target.classList.contains("am-line")) { e.preventDefault(); this._onClick(e); } };
-      const hold = () => { this.hold = now() + 3000; };
+      this._onHold = () => { this.hold = now() + 3000; this._scrollY = this.root.scrollTop; };
+      this._onUserScroll = () => {
+        const y = this.root.scrollTop;
+        if (Math.abs(y - this._lastSetY) > 2) this._scrollY = y;
+      };
       container.addEventListener("click", this._click); container.addEventListener("keydown", this._key);
-      ["wheel", "touchstart", "touchmove"].forEach((n) => container.addEventListener(n, hold, { passive: true }));
-      if (typeof ResizeObserver !== "undefined") { this._ro = new ResizeObserver(() => this._retarget()); this._ro.observe(container); }
+      ["wheel", "touchstart", "touchmove"].forEach((n) => container.addEventListener(n, this._onHold, { passive: true }));
+      container.addEventListener("scroll", this._onUserScroll, { passive: true });
+      if (typeof ResizeObserver !== "undefined") { this._ro = new ResizeObserver(() => { this._layoutDirty = true; this._retarget(); }); this._ro.observe(container); }
     }
 
-    setFx(fx) { this.lite = fx === "lite"; this.root.classList.toggle("am-lite", this.lite); this.lastT = -1; }
+    setFx(fx) {
+      this.fx = fx || "full";
+      this.lite = this.fx !== "full";
+      this.root.classList.toggle("am-lite", this.fx === "lite");
+      this.root.classList.toggle("am-off", this.fx === "off");
+      this.lastT = -1;
+    }
     setOffset(s) { this.offset = s || 0; this.lastT = -1; }
     time() { const t = this.getTime ? this.getTime() : this.clock.now(); return (Number.isFinite(t) ? t : 0) + this.offset; }
 
     load(data) {
       this.items = normalize(data, this.opts).items;
-      this.root.classList.add("am-root"); this.root.classList.toggle("am-lite", this.lite);
-      this.root.textContent = ""; this.cur = -2; this.lastT = -1; this.target = 0; this.root.scrollTop = 0; this.hold = 0; this.snap = true;
+      this.root.classList.add("am-root");
+      this.root.classList.toggle("am-lite", this.fx === "lite");
+      this.root.classList.toggle("am-off", this.fx === "off");
+      this.root.textContent = ""; this.cur = -2; this.lastT = -1; this.target = 0; this._scrollY = 0; this._lastSetY = 0; this.root.scrollTop = 0; this.hold = 0; this.snap = true;
+      this._dRange = [-1, -1];
       this.active = new Set();
       const frag = document.createDocumentFragment();
-      this.items.forEach((it, i) => { it.idx = i; it.state = "future"; frag.appendChild(it.kind === "break" ? this._buildBreak(it) : this._buildLine(it)); });
+      this.items.forEach((it, i) => {
+        it.idx = i; it.state = "future"; it._top = 0;
+        const node = it.kind === "break" ? this._buildBreak(it) : this._buildLine(it);
+        if (this.fx !== "off") node.style.setProperty("--d", 6);
+        frag.appendChild(node);
+      });
       this.root.appendChild(frag);
       this.root.classList.toggle("am-duet", this.items.some((it) => it.agent === 1));
       this.root.classList.toggle("am-empty", !this.items.length);
+      this._measureLayout();
       this._retarget();
       return this;
+    }
+
+    /** Single read-only pass for element positions (prevents forced layout thrashing after writes). */
+    _measureLayout() {
+      this._clientH = this.root.clientHeight || 0;
+      const L = this.items;
+      for (let i = 0; i < L.length; i++) {
+        L[i]._top = L[i].el ? L[i].el.offsetTop : 0;
+      }
+      this._layoutDirty = false;
     }
 
     /** Empty the container and drop the player styling, e.g. to show a "no lyrics" message in it. */
@@ -256,18 +290,19 @@
     _paintWord(w, t, mode) { // mode: 0 reset, 2 finished, 1 live
       const c = w; // cache lives on the word object
       if (mode === 1) {
+        const noMotion = this.fx === "off";
         if (w.letters) {
           const n = Math.max(1, w.letters.length), per = Math.max(0.02, (w.e - w.t) / n);
-          this._set(w.el, "--z", this.lite ? 0 : +zoomAt(w, t).toFixed(3), c, "_z");
+          this._set(w.el, "--z", noMotion ? 0 : +zoomAt(w, t).toFixed(3), c, "_z");
           w.letters.forEach((L, i) => {
             const ls = w.t + i * per;
             this._set(L.el, "--f", +clamp01((t - ls) / per).toFixed(3), L, "_f");
-            this._set(L.el, "--lift", this.lite ? 0 : +Math.sin(Math.PI * clamp01((t - ls) / (0.55 + 0.1 * (w.e - w.t)))).toFixed(3), L, "_l");
+            this._set(L.el, "--lift", noMotion || this.fx === "lite" ? 0 : +Math.sin(Math.PI * clamp01((t - ls) / (0.55 + 0.1 * (w.e - w.t)))).toFixed(3), L, "_l");
           });
         } else {
           const dur = Math.max(0.08, w.e - w.t);
           this._set(w.core, "--f", +clamp01((t - w.t) / dur).toFixed(3), c, "_f");
-          this._set(w.el, "--pop", this.lite ? 0 : +popAt(t - w.t).toFixed(3), c, "_p");
+          this._set(w.el, "--pop", noMotion ? 0 : +popAt(t - w.t).toFixed(3), c, "_p");
         }
       } else {
         const f = mode === 2 ? 1 : 0;
@@ -307,7 +342,7 @@
         this._paintGroup(it.words, t);
         it.bg.forEach((b) => {
           const on = t >= b.t - 0.3 && t < b.e + 0.7;
-          if (on !== b.on) { b.on = on; b.el.classList.toggle("am-on", on); this.settle = now() + 800; }
+          if (on !== b.on) { b.on = on; b.el.classList.toggle("am-on", on); this.settle = now() + 550; this._layoutDirty = true; }
           this._paintGroup(b.words, t);
         });
       } else {
@@ -331,26 +366,56 @@
       this.active.clear(); for (let i = from; i <= to; i++) if (L[i].state === "active") this.active.add(i);
       if (cur !== this.cur) {
         this.cur = cur;
-        const lite = this.lite;
-        for (let i = 0; i < L.length; i++) L[i].el.style.setProperty("--d", lite ? 0 : Math.min(6, Math.abs(i - cur)));
+        const noDepth = this.fx === "off";
+        const W = 6;
+        const prevLo = this._dRange[0], prevHi = this._dRange[1];
+        const nextLo = cur < 0 ? 0 : Math.max(0, cur - W), nextHi = cur < 0 ? -1 : Math.min(L.length - 1, cur + W);
+        if (prevLo >= 0) {
+          for (let i = prevLo; i <= prevHi; i++) {
+            if (i < nextLo || i > nextHi) L[i] && L[i].el.style.setProperty("--d", noDepth ? 0 : 6);
+          }
+        }
+        for (let i = nextLo; i <= nextHi; i++) {
+          L[i].el.style.setProperty("--d", noDepth ? 0 : Math.min(6, Math.abs(i - cur)));
+        }
+        this._dRange = [nextLo, nextHi];
         this._retarget();
       }
     }
 
-    /** Where the scroller should rest so the current item sits at `anchor` (re-read while layout is animating). */
+    /** Where the scroller should rest so the current item sits at `anchor` (uses cached offsets). */
     _retarget() {
       const it = this.items[this.cur];
-      this.target = !it ? 0 : Math.max(0, it.el.offsetTop - this.root.clientHeight * this.anchor);
-      this.settle = now() + 800;   // bg vocals expand/collapse for ~450 ms and move everything below them
+      const ch = this._clientH || this.root.clientHeight;
+      this.target = !it ? 0 : Math.max(0, (it._top || 0) - ch * this.anchor);
     }
 
     _scroll(dt) {
-      if (now() < this.settle) this.target = (this.items[this.cur] ? Math.max(0, this.items[this.cur].el.offsetTop - this.root.clientHeight * this.anchor) : 0);
       if (now() < this.hold) return;
-      const sc = this.root, diff = this.target - sc.scrollTop;
-      if (Math.abs(diff) < 0.5) { this.snap = false; if (diff) sc.scrollTop = this.target; return; }
-      if (this.snap || Math.abs(diff) > sc.clientHeight * 1.6) { this.snap = false; sc.scrollTop = this.target; return; }   // first placement / seek far away: no long fly-through
-      sc.scrollTop += this.lite ? diff : diff * (1 - Math.exp(-dt * 7.5));
+      const sc = this.root;
+      const ch = this._clientH || 400;
+      const curY = this._scrollY;
+      const diff = this.target - curY;
+      if (Math.abs(diff) < 0.35) {
+        this.snap = false;
+        if (Math.abs(diff) > 0.05) {
+          this._scrollY = this.target;
+          this._lastSetY = this.target;
+          sc.scrollTop = this.target;
+        }
+        return;
+      }
+      if (this.snap || Math.abs(diff) > ch * 1.6) {
+        this.snap = false;
+        this._scrollY = this.target;
+        this._lastSetY = this.target;
+        sc.scrollTop = this.target;
+        return;
+      }
+      const nextY = this.fx === "off" ? this.target : curY + diff * (1 - Math.exp(-dt * 8.2));
+      this._scrollY = nextY;
+      this._lastSetY = nextY;
+      sc.scrollTop = nextY;
     }
 
     _onClick(e) {
@@ -365,12 +430,20 @@
 
     start() {
       if (this.raf) return this;
+      this._layoutDirty = true;
+      this._scrollY = this.root.scrollTop;
       const f = (ts) => {
         if (this.opts.active && !this.opts.active()) { this.raf = 0; return; } // host says the screen is closed: idle
         this.raf = requestAnimationFrame(f);
-        const dt = this._ts ? Math.min(0.1, (ts - this._ts) / 1000) : 0.016; this._ts = ts;
+        const dt = this._ts ? Math.min(0.04, Math.max(0.004, (ts - this._ts) / 1000)) : 0.016; this._ts = ts;
         if (dt > 0) this.fps += (1 / dt - this.fps) * 0.08;
-        this.update(this.time()); this._scroll(dt);
+        // Read phase BEFORE DOM writes so there is zero Read-After-Write layout thrashing
+        if (this._layoutDirty || now() < this.settle) {
+          this._measureLayout();
+          this._retarget();
+        }
+        this.update(this.time());
+        this._scroll(dt);
       };
       this._ts = 0; this.snap = true;   // (re)opened: jump straight to the current line instead of gliding there from wherever the list was
       this.raf = requestAnimationFrame(f); return this;
@@ -379,6 +452,8 @@
     destroy() {
       this.stop(); if (this._ro) this._ro.disconnect();
       this.root.removeEventListener("click", this._click); this.root.removeEventListener("keydown", this._key);
+      ["wheel", "touchstart", "touchmove"].forEach((n) => this.root.removeEventListener(n, this._onHold));
+      this.root.removeEventListener("scroll", this._onUserScroll);
       this.root.classList.remove("am-root", "am-lite", "am-duet"); this.root.textContent = "";
     }
   }

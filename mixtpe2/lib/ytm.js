@@ -2,6 +2,7 @@
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';
 const SONGS_FILTER = 'Eg-KAQwIABAAGAAgACgB';
 const ALBUMS_FILTER = 'Eg-KAQwIABAAGAEgACgB';
+const ARTISTS_FILTER = 'EgWKAQIgAWoKEAoQAxAEEAkQBQ==';
 
 const store = new Map();     // key -> { exp, val }
 const inflight = new Map();  // key -> Promise
@@ -39,7 +40,8 @@ export const cleanArtist = (s) => String(s || '').replace(/\s*-\s*topic$/i, '').
 export function upscale(url, px = 544) {
   if (!url) return '';
   if (/googleusercontent\.com|ggpht\.com/.test(url)) {
-    return /=w\d+-h\d+/.test(url) ? url.replace(/=w\d+-h\d+[^=]*$/, `=w${px}-h${px}-l90-rj`) : `${url}=w${px}-h${px}-l90-rj`;
+    const pFlag = /-p-(?:l\d+|rj)/i.test(url) ? '-p' : '';
+    return /=w\d+-h\d+/.test(url) ? url.replace(/=w\d+-h\d+[^=]*$/, `=w${px}-h${px}${pFlag}-l90-rj`) : `${url}=w${px}-h${px}${pFlag}-l90-rj`;
   }
   return url.replace(/\?.*/, '');
 }
@@ -198,9 +200,33 @@ export function parseAlbumBrowse(d, browseId) {
   return { id: browseId, browseId, title, artist: artist || 'Various Artists', year, thumbnail: cover || tracks[0]?.thumbnail || '', tracks };
 }
 
+export function parseArtists(d) {
+  const sections = d?.contents?.tabbedSearchResultsRenderer?.tabs?.[0]?.tabRenderer?.content?.sectionListRenderer?.contents || [];
+  const out = [];
+  for (const s of sections) {
+    for (const it of s.itemSectionRenderer?.contents || s.musicShelfRenderer?.contents || []) {
+      const item = it.musicResponsiveListItemRenderer; if (!item) continue;
+      const cols = item.flexColumns || [];
+      const name = (cols[0]?.musicResponsiveListItemFlexColumnRenderer?.text?.runs || []).map((x) => x.text).join('').trim();
+      if (!name) continue;
+      const browseId = item.navigationEndpoint?.browseEndpoint?.browseId || '';
+      const thumbs = item.thumbnail?.musicThumbnailRenderer?.thumbnail?.thumbnails || [];
+      const rawThumb = thumbs.at(-1)?.url || '';
+      if (!rawThumb) continue;
+      out.push({ name, browseId, thumbnail: upscale(rawThumb, 544) });
+    }
+  }
+  return out;
+}
+
 export const searchSongs = (query, { limit = 12, gl = 'US' } = {}) =>
   cached(`s|${gl}|${query}`, 10 * 60e3, async () => {
     try { return parseSearch(await ytm('search', { query, params: SONGS_FILTER }, gl)); } catch { return []; }
+  }).then((a) => a.slice(0, limit));
+
+export const searchArtists = (query, { limit = 3, gl = 'US' } = {}) =>
+  cached(`ar|${gl}|${String(query || '').toLowerCase()}`, 12 * 60 * 60e3, async () => {
+    try { return parseArtists(await ytm('search', { query, params: ARTISTS_FILTER }, gl)); } catch { return []; }
   }).then((a) => a.slice(0, limit));
 
 export const searchAlbums = (query, { limit = 8, gl = 'US' } = {}) =>

@@ -2,7 +2,7 @@
 
 > Zero-storage music streaming player with Liquid Glass & Seasonal Frost UI, 3D Cover Flow, word-by-word synced Apple Music-style lyrics, Spotify/Apple Music-grade recommendations, and **2026 Wrapped**.
 
-**[Live Demo](https://mixtape-lemon-tau.vercel.app/)** · **[Latest Release (`v2.1.0`)](https://github.com/skuroxx/MixTape/releases/latest)**
+**[Live Demo](https://mixtape-lemon-tau.vercel.app/)** · **[Latest Release (`v2.2.0`)](https://github.com/skuroxx/MixTape/releases/latest)**
 
 ---
 

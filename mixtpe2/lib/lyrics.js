@@ -159,14 +159,20 @@ function parseLrc(text) {
       continue;
     }
 
-    // Enhanced LRC word/syllable tags: <00:12.34>word <12.60>another
+    // Enhanced LRC word/syllable tags: <00:12.34>word <12.60>another <00:14.20>
     const wordRe = /<(\d+(?::\d+)?(?:\.\d+)?)>([^<]*)/g;
     const rawWords = [];
     let wm;
     while ((wm = wordRe.exec(body)) !== null) rawWords.push({ t: parseTimestamp(wm[1]) + lrcOffset, text: wm[2] });
+    let trailEnd = NaN;
+    while (rawWords.length && !String(rawWords[rawWords.length - 1].text || '').trim()) {
+      const popped = rawWords.pop();
+      if (!Number.isFinite(trailEnd)) trailEnd = popped.t;
+    }
     const lead = body.split('<')[0];
     if (rawWords.length && lead.trim()) rawWords.unshift({ t: stamps[0] + lrcOffset, text: lead });
-    const built = rawWords.length ? buildWords(rawWords, NaN) : null;
+    const built = rawWords.length ? buildWords(rawWords, trailEnd) : null;
+    const hasExplicitEnd = Number.isFinite(trailEnd);
     const plainBody = body.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
     if (!plainBody) continue;
 
@@ -178,6 +184,7 @@ function parseLrc(text) {
         line.words = shift(built.main);
         if (built.bg.length) line.bg = [{ words: shift(built.bg) }];
         line.t = Math.max(0, line.words[0].t);
+        if (hasExplicitEnd) line._hasEnd = true;
       }
       lines.push(line);
     }
@@ -191,9 +198,12 @@ function parseLrc(text) {
   for (let i = 0; i < lines.length; i++) {
     const cur = lines[i], nxt = lines[i + 1];
     if (cur.words && cur.words.length) {
-      const last = cur.words[cur.words.length - 1];
-      const cap = nxt ? Math.max(cur.t, nxt.t - 0.05) : last.t + 1.5;
-      last.e = r3(Math.max(last.t + 0.25, Math.min(cap, last.t + 2.5)));
+      if (!cur._hasEnd) {
+        const last = cur.words[cur.words.length - 1];
+        const cap = nxt ? Math.max(cur.t, nxt.t - 0.05) : last.t + 1.5;
+        last.e = r3(Math.max(last.t + 0.25, Math.min(cap, last.t + 2.5)));
+      }
+      delete cur._hasEnd;
       cur.e = Math.max(...cur.words.map((w) => w.e));
     }
   }
@@ -381,12 +391,9 @@ async function pLyricsPlus(ctx) {
       return raw.length ? raw : null;
     } catch (e) { return null; }
   };
-  const tries = bases.map(one);
+  const raw = await Promise.any(bases.map((b) => one(b).then((r) => (r ? r : Promise.reject(new Error('empty')))))).catch(() => null);
 
-  for (const p of tries) {
-    const raw = await p;
-    if (!raw) continue;
-
+  if (raw) {
     const singers = [];
     for (const l of raw) {
       const s = l.element?.singer || 'v1';
